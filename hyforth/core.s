@@ -289,9 +289,6 @@ COMPEND:
 ;
 ;   DS and RT manipulation words
 ;
-
-
-
 ; ( -- ) ae list of data stack
 def_word ".S", "splist", 0      ; changed from %S
     lda DSPTR
@@ -403,7 +400,7 @@ def_word "xR", "xR", 0
     jmp next
 ;
 ;
-;----------------------LOGIC FUNCTIONS--------------------------
+;----------------------BITWISE LOGIC FUNCTIONS--------------------------
 ; ( w1 w2 -- w1 AND w2 )
 def_word "and", "xand", 0   ; had to use 'xand' cuz 'and' used for something important...
     jsr spull_1             ; load TEMP2, TEMP1 from stack
@@ -863,7 +860,10 @@ def_word "-", "minus", 0
 
 ;---------------------------------------------------------------------
 ; ( 0 -- $0000) | ( n -- $FFFF)  normalize boolean - change TOS to $0000 if false, $FFFF if TRUE
+def_word "0#", "nez", 0
+    bra BOOL                     ; sorry, I just NEED an alias here.
 def_word "bool", "normbool", 0
+BOOL:
     jsr spull_0
     lda TEMP1+1
     ora TEMP1    ; only zero if both are zero
@@ -882,8 +882,7 @@ def_word "FALSE", "isfalse", 0
 PUSHFALSE:
     stz TEMP1
     stz TEMP1+1
-    jmp this
-;
+    jmp this  
 ;
 ;---------------------------------------------------------------------------
 ;      FORTH INTERNALS

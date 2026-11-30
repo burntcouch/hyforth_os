@@ -34,7 +34,7 @@
 ;
 ; header for primitives
 ; the entry point for dictionary is h_~name~
-; the entry point for code is ~name~
+; the entry point (CFA) for code is ~label~
 ;
 .macro def_word name, label, flag
 makelabel "h_", label
@@ -1062,7 +1062,7 @@ lib_jumptable:
     LIBENTRY (LT_BLOAD + COPYSTART - RAMSTART), 0
     LIBENTRY (LT_EDITTEST + COPYSTART - RAMSTART), 0
     LIBENTRY (LT_SYSVARS + COPYSTART - RAMSTART), 0
-    LIBENTRY (LT_FASM + COPYSTART - RAMSTART), 0
+    LIBENTRY (LT_FASM + COPYSTART - RAMSTART), 1
     .res 32           ; keep 64 bytes reserved for libraries; keeping bank and extra byte now
 lib_jumps_end:
 ;

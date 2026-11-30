@@ -213,6 +213,9 @@ NEWPADSK0:
     jsr spush_0                   ; push address of item on stack
     rts
 ;
+SZCPY:
+
+
 ;-------- malloc and mlen
 ;  
 MALLOC:

@@ -67,13 +67,17 @@ f_extra:
 .byte 0
 .byte ": pdump pad@ begin @ dup while dup dup .be lit [ $2D , ] emit .psz cr repeat ;"
 .byte 0
-.byte ": pp- pp @ @ dup not if pp ! endif ;"
+.byte ": pp- pp @ @ dup 0 <> if pp ! else drop endif ;"
 .byte 0
 .byte ": mp- mem@ dup s_MSBUF s_MEMEND + <> if 2 + mp ! else drop endif ;"
 .byte 0
-.byte ": prun pad@ @ dup not if 3 + cload endif drop ;"
+.byte ": prun pad@ @ dup 0 <> if 3 + cload else drop endif ;"
 .byte 0
 .byte ": 2* dup + ;"
+.byte 0
+.byte ": 256 lit [ 256 , ] ;"
+.byte 0
+.byte ": 16 lit [ 16 , ] ;"
 .byte 0
 .byte ": pi* lit [ 355 , ] lit [ 113 , ] */ ;"   ; multiply by pi
 .byte 0
@@ -81,15 +85,17 @@ f_extra:
 .byte 0
 .byte ": mdump mem@ 2 + @ 1 dump ;"
 .byte 0
-.byte ": | lit [ 256 , ] / ;"
+.byte ": | 256 / ;"
 .byte 0
-.byte ": || lit [ 256 , ] * swap drop + ;"
+.byte ": || 256 * swap drop + ;"
 .byte 0
-.byte ": ny|| swap lit [ 16 , ] * swap drop + ;"
+.byte ": ny|| swap 16 * swap drop + ;"
 .byte 0
 .byte ": wny|| ny|| rot rot ny|| || ;"
 .byte 0
 .byte ": sz@ 1 + 2 * mem@ + @ 3 + ;"           ; obtain address for a string on mem stack
+.byte 0
+.byte ": szcpy pad@ @ dup 0 <> if 3 + pad! drop else drop endif ;"
 .byte 0
 .byte ": feget 0 swap felin pad! ; "
 .byte 0

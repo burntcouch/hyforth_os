@@ -200,7 +200,7 @@ LIBSWEND:
     jsr WRITE_BYTE                   ; lo byte of lib address
     iny
     lda #'-'
-    jsr WRITE_BYTE
+    jsr WRITE_CHAR
     lda (TEMP0),y
     jsr WRITE_BYTE                   ; print bank #
     WCRLF_np
@@ -786,6 +786,10 @@ YMGOOD:
     jmp PUSHTRUE
 .endif
 ;
+;----------------------------------------------------------------
+;
+;               STRING functions - most will work in tandem with the PAD, but
+;        insz / INSTR does NOT
 ;
 def_word "insz", "insz", 0   ; compare two strings, find smaller in larger
     jsr spull_2    ; TEMP3 has length of small string
@@ -895,6 +899,15 @@ BINAMPD_NONE:
     sty TEMP1     
     rts
 ;
+;----------- needed string words, using PAD addresses with result back into PAD ----------------
+;
+;def_word "szmid", "szmid", 0                       ; note, this needs to work with 'sn's as well
+;def_word "sz+", "concatz", 0                       ; and these two may be able to share code
+;def_word "sn+", "concatn", 0
+;def_word "szrev", "szrev", 0
+;
+;
+;----------------------------------------------------------------------------
 ;    hfa.s has HyForth assembler words now
 ;
 ;----------------------------------------------------------------------------
