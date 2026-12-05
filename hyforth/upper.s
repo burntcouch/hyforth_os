@@ -4,7 +4,7 @@
 ;
 HYWELCOME:
     .byte $0D, $0A
-    .byte "HyForth 0.9422 11-22-2026"
+    .byte "HyForth 0.95.04 12-04-2026"
     .byte $0D, $0A, 0
 ;
 ;---------------------------------------------------------------------
@@ -35,34 +35,6 @@ ERREND:
 ;err_jumptable:    moved to RAM space (hyforth.s) to facilitate custom
 ;   system messaging
 ;
-;  error messages  - these can be in RAM or ROM, but the hardcoded ones
-;    can all be together for convenience.
-;
-RPTR_ERR:
-    .byte " !RT PTR ERROR!"
-    .byte 0
-SPTR_ERR:
-    .byte " !DS PTR ERROR!"
-    .byte 0
-DIV_ERR:
-    .byte " !DIV ZERO!"
-    .byte 0
-OOM_ERR:
-    .byte " !LOW MEM!"
-    .byte 0
-UKW_ERR:
-    .byte " !UNK WORD!"
-    .byte 0
-SEC_ERR:
-    .byte " !SECURITY!"
-    .byte 0
-SYS_ERR:
-    .byte " !SYS ERR!"
-    .byte 0
-PAD_ERR:
-    .byte " !PAD OOM!"
-    .byte 0
-
 ;-------------------------------------------------------------
 ;
 ;           CODE called by engine AND heap
@@ -87,11 +59,12 @@ next:                               ;    go on to next word; IP is pointing at n
 
 pick:                               ;        'THE SWITCHER' - COMPILED OR PRIMITIVE?
                                     ;
-.ifdef DEBUG                        ;  DEBUG
-    lda DFLAG
+                                    ; 
+.ifdef DEBUG                        ;  DEBUG, main information point
+    lda DFLAG                       ;
     bne PRINTWSKIP                  ; print W and [W] etc if DEBUG
-    WSEQ_raw WDISP
-    lda WORKREG+1
+    WSEQ_raw WDISP                  ; should also be printing INSTPTR
+    lda WORKREG+1                   ;
     jsr WRITE_BYTE
     lda WORKREG
     jsr WRITE_BYTE
@@ -127,181 +100,14 @@ jump:                               ; EXECUTE                      ( PRIMITIVE )
 ;
 ; other stuff we want in ROM
 ;
-
-;------- used by 'autoload'
-ALOADTIB:
-    ldy #0
-    lda #$20
-    sta (TIB),y
-ALOADLOOP:
-    lda (TEMP7),y
-    beq ALOADSKIP
-    iny
-    sta (TIB),y
-    bra ALOADLOOP
-ALOADSKIP:
-    jsr ALOADCHKDONE
-    iny
-    rts                             ; y points at trailing space
-
-ALOADCHKDONE:
-    iny
-    lda (TEMP7),y
-    bne ALNOTSKIP                   ; calc next address if not done
-    stz ALFLAG                      ; turn off autoload
-    bra ALNOTDONE
-ALNOTSKIP:
-    tya
-    clc
-    adc TEMP7
-    sta TEMP7
-    bcc ALNOTDONE
-    inc TEMP7+1
-ALNOTDONE:
-    dey
-    rts
-;
 ;--------------------------------------------------------------------------
 ;
 ;  PAD management and MALLOC
 ;
-;  padinit, cpypad, etc.
+;  MALLOC, MLEN, CPYPAD / NEWPAD, PADINIT all moved back to heap 12/1/26
 ;
-PADINIT:
-    ldy #<PAD                    ; first entry of PAD
-    sty PADPTR                   ; is $0000 (no previous item)
-    stz PAD
-    ldy #>PAD
-    sty PADPTR+1
-    stz PAD+1
-    rts
-
-CPYPAD:
-    jsr spull_1
-NEWPAD:                            ; new PAD item setup
-                                   ; address of temp string in TEMP2, zero term'd
-    lda PADPTR
-    sta TEMP1
-    lda PADPTR+1                   ; backup PADPTR to TEMP1
-    sta TEMP1+1
-    ldx #PADPTR
-    lda #3
-    jsr addwx
-    ldy #$FF
-NEWPADLP0:                         
-    iny
-    lda (TEMP2),y
-    sta (PADPTR),y
-    bne NEWPADLP0                ; copy string
-    iny
-    tya                      
-    ldy #2
-    sta (TEMP1),y              ; store length
-    tay
-    clc
-    adc PADPTR                   ; advance PTR to start of next entry
-    sta PADPTR
-    bcc NEWPADSK0
-    inc PADPTR+1
-NEWPADSK0:
-    ldy #0
-    lda TEMP1
-    sta (PADPTR),y               ; write previous entry address
-    iny                          ; at head of next entry
-    lda TEMP1+1
-    sta (PADPTR),y
-    jsr spush_0                   ; push address of item on stack
-    rts
+;   TXG3 and DIGCONVT need some work / elaboration, so need the space
 ;
-SZCPY:
-
-
-;-------- malloc and mlen
-;  
-MALLOC:
-    ;  TEMP1 and TEMP2 should have bytes / record type if 'jsr MALLOC'
-    ;  uses TEMP3, y, x, a
-    lda MEMLAST
-    sec
-    sbc #3
-    sta MEMLAST
-    bcs MALSK00
-    dec MEMLAST+1
-MALSK00:
-    sec
-    sbc TEMP1
-    sta MEMLAST
-    lda MEMLAST+1
-    sbc TEMP1+1
-    sta MEMLAST+1
-                        ;MEMLAST updated to start of new record
-    lda MEMLAST
-    sta TEMP3
-    lda MEMLAST+1
-    sta TEMP3+1         ; use TEMP3 to walk through clearing of memory
-    ldy #0
-    lda TEMP2            ; write type first
-    sta (TEMP3),y
-    iny
-    lda TEMP1            ; LSB length
-    sta (TEMP3),y
-    iny
-    lda TEMP1+1          ; MSB length
-    sta (TEMP3),y
-    ldx #TEMP3
-    lda #3
-    jsr addwx            ; increment TEMP3 by 3
-MALLOOP:
-    lda #0
-    ldy #0
-    sta (TEMP3),y
-    dec TEMP1
-    bne MALSK02    
-    lda TEMP1+1
-    beq MALCONT
-    lda TEMP1
-    cmp #$FF
-    bne MALSK02       
-    dec TEMP1+1
-MALSK02:
-    inc TEMP3
-    bne MALSK01
-    inc TEMP3+1
-MALSK01:    
-    bra MALLOOP
-MALCONT:                   ; now store MEMLAST at MEMPTR
-    ldy #0
-    lda MEMLAST
-    sta (MEMPTR),y
-    iny
-    lda MEMLAST+1
-    sta (MEMPTR),y
-    lda MEMPTR+1
-    sta TEMP1+1
-    lda MEMPTR           
-    sta TEMP1             ; copy to TEMP1 before incrementing
-    sec                   ; MEMPTR + 2
-    sbc #2
-    sta MEMPTR
-    bcs MALLOCEND
-    dec MEMPTR+1
-MALLOCEND:
-    rts    
-; 
-MEMLEN:           ; address from mem stack in TEMP2
-     ldy #0
-     lda (TEMP2),y
-     sta TEMP3
-     iny
-     lda (TEMP2),y   ; and deref once
-     sta TEMP3+1
-     ldy #1
-     lda (TEMP3),y   ; skip over type, get length
-     sta TEMP1
-     iny
-     lda (TEMP3),y
-     sta TEMP1+1
-     rts
 ;-----------------------------------------------------------------------------------
 ;                                TEXTGET / TXG3
 ;   get escaped, delimited text from INBUF, store in temp or permanent memory

@@ -1,0 +1,31 @@
+;
+;  scripts.txt
+;
+;  regexp scripts to turn this:
+al 0000F0 .TEMP1
+al 00F815 .TH_CLEAR_SCR
+;
+;  into this
+
+fa_TEMP1:
+  .byte "_TEMP1"
+  .byte 1, <TEMP
+  
+fa_TH_CLEAR_SCR:
+  .byte "_TH_CLEAR_SCR"
+  .byte 0, <TH_CLEAR_SCR, >TH_CLEAR_SCR
+
+  
+  
+For byte symbols
+search : al\s0000[0-9A-Z]+\s\.(.+)\n
+replace: fa_(\1):\n  \.byte \"_(\1)\"\n  \.byte 1, <(\1)\n
+
+For word symbols
+search : al\s00[0-9A-Z]+\s\.(.+)\n
+replace: fa_(\1):\n  \.byte \"_(\1)\"\n  \.byte 0, <(\1), >(\1)\n
+
+
+
+
+1

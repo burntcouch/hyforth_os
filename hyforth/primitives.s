@@ -28,6 +28,95 @@ def_word "mlen", "mlen", 0
     jmp this
 ;
 ;
+;-------- MALLOC and MLEN subroutines
+;  
+MALLOC:
+    ;  TEMP1 and TEMP2 should have bytes / record type if 'jsr MALLOC'
+    ;  uses TEMP3, y, x, a
+    lda MEMLAST
+    sec
+    sbc #3
+    sta MEMLAST
+    bcs MALSK00
+    dec MEMLAST+1
+MALSK00:
+    sec
+    sbc TEMP1
+    sta MEMLAST
+    lda MEMLAST+1
+    sbc TEMP1+1
+    sta MEMLAST+1
+                        ;MEMLAST updated to start of new record
+    lda MEMLAST
+    sta TEMP3
+    lda MEMLAST+1
+    sta TEMP3+1         ; use TEMP3 to walk through clearing of memory
+    ldy #0
+    lda TEMP2            ; write type first
+    sta (TEMP3),y
+    iny
+    lda TEMP1            ; LSB length
+    sta (TEMP3),y
+    iny
+    lda TEMP1+1          ; MSB length
+    sta (TEMP3),y
+    ldx #TEMP3
+    lda #3
+    jsr addwx            ; increment TEMP3 by 3
+MALLOOP:
+    lda #0
+    ldy #0
+    sta (TEMP3),y
+    dec TEMP1
+    bne MALSK02    
+    lda TEMP1+1
+    beq MALCONT
+    lda TEMP1
+    cmp #$FF
+    bne MALSK02       
+    dec TEMP1+1
+MALSK02:
+    inc TEMP3
+    bne MALSK01
+    inc TEMP3+1
+MALSK01:    
+    bra MALLOOP
+MALCONT:                   ; now store MEMLAST at MEMPTR
+    ldy #0
+    lda MEMLAST
+    sta (MEMPTR),y
+    iny
+    lda MEMLAST+1
+    sta (MEMPTR),y
+    lda MEMPTR+1
+    sta TEMP1+1
+    lda MEMPTR           
+    sta TEMP1             ; copy to TEMP1 before incrementing
+    sec                   ; MEMPTR + 2
+    sbc #2
+    sta MEMPTR
+    bcs MALLOCEND
+    dec MEMPTR+1
+MALLOCEND:
+    rts    
+; 
+MEMLEN:           ; address from mem stack in TEMP2
+     ldy #0
+     lda (TEMP2),y
+     sta TEMP3
+     iny
+     lda (TEMP2),y   ; and deref once
+     sta TEMP3+1
+     ldy #1
+     lda (TEMP3),y   ; skip over type, get length
+     sta TEMP1
+     iny
+     lda (TEMP3),y
+     sta TEMP1+1
+     rts
+;
+;---------------------------------
+;
 ;         HF version of 'variable'
 ;
 ; ( -- )
@@ -357,6 +446,56 @@ def_word "xpad", "padclr", 0
 def_word "pad!", "padstore", 0  
     jsr CPYPAD
     jmp next
+;
+;  padinit, cpypad, etc.
+;
+PADINIT:
+    ldy #<PAD                    ; first entry of PAD
+    sty PADPTR                   ; is $0000 (no previous item)
+    stz PAD
+    ldy #>PAD
+    sty PADPTR+1
+    stz PAD+1
+    rts
+
+CPYPAD:
+    jsr spull_1
+NEWPAD:                            ; new PAD item setup:  uses TEMP2, TEMP4, X, Y, A
+                                   ; address of temp string in TEMP2, zero term'd
+    lda PADPTR
+    sta TEMP4
+    lda PADPTR+1                   ; backup PADPTR to TEMP4
+    sta TEMP4+1
+    ldx #PADPTR
+    lda #3
+    jsr addwx
+    ldy #$FF
+NEWPADLP0:                         
+    iny
+    lda (TEMP2),y
+    sta (PADPTR),y
+    bne NEWPADLP0                ; copy string
+    iny
+    tya                      
+    ldy #2
+    sta (TEMP4),y              ; store length
+    tay
+    clc
+    adc PADPTR                   ; advance PTR to start of next entry
+    sta PADPTR
+    bcc NEWPADSK0
+    inc PADPTR+1
+NEWPADSK0:
+    ldy #0
+    lda TEMP4
+    sta (PADPTR),y               ; write previous entry address
+    iny                          ; at head of next entry
+    lda TEMP4+1
+    sta (PADPTR),y
+    ldy #TEMP4
+    jsr spush_0                   ; push address of item on stack
+    rts
+;
 ;
 ;
 ;---------------------------------------------------------------------

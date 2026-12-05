@@ -556,13 +556,10 @@ ORDNONE:
 ; (a b -- b a)
 def_word "swap", "swap", 0
     jsr spull_0          ; pull top
-    lda TEMP1
-    sta TEMP2
-    lda TEMP1+1
-    sta TEMP2+1
-    jsr spull_0          ; pull next, will end up in TEMP1
-    jsr spush_1          ; push TEMP2 back on now
-    jmp this            ; includes jsr spush_0
+    jsr spull_1          ; pull next
+    jsr spush_0
+    jsr spush_1
+    jmp next
 ;
 ;  (a -- a a)
 def_word "dup", "dup", 0
@@ -575,8 +572,6 @@ def_word "drop", "drop", 0
     jsr spull_0          ; pull top, ends up in TEMP1 but...
     jmp next
 ;
-
-
 
 ; (a b c -- b c a)
 def_word "rot", "rot", 0
