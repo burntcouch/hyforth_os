@@ -33,7 +33,7 @@ bload0:
 ;
 .byte 6           ; length of name
 .byte "BLtest"
-     .byte $22
+     .byte $89
      .byte 0
      WCRLF
      lda #'T' 

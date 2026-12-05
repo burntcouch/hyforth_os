@@ -113,57 +113,50 @@ SNIPERR:
 ;----------------------------------------------------------------------
 ;  library management
 ;
-def_word "libcnt", "libcnt", 0
-    jsr LIBCNT
-    sta TEMP1
-    stz TEMP1+1
-    jsr spush_0
-    jmp next
-    
-LIBCNT:
-    lda #>lib_jumptable
-    sta TEMP1+1
-    lda #<lib_jumptable
-    sta TEMP1
-    ldy #$FF
-LIBCNTLOOP:
-    iny
-    lda (TEMP1),y
-    iny
-    ora (TEMP1),y          ; entry after last should be $0000
-    bne LIBCNTLOOP
-    tya
-    lsr
-    rts
-    
+;    
 def_word "lib", "lib", 0
     jsr spull_2                 ; nth library
     lda #>lib_jumptable
     sta TEMP1+1            
     ldx TEMP3               ; check that TEMP3 is not neg or out of bounds       
     dex                     ; need it 0 - LASTLIB-1 indexed
-    bmi LIBNG
+    bmi LIBNGEND
+    jsr GETLIBENTRY       ; ALVEC has addr of lib entry, ALBANK has bank #
+    bcc LIBNGEND
     ;
-    ;                       ; bounds checking?
-    jsr GETLIBENTRY
-    tya
-    bne LIBNG
+    lda ROM_BANK_REG 
+    sta TEMP6       ; backup so can switch back
+    ; ********* BANK SWITCH
+    lda ALBANK
+    sta ROM_BANK_REG   ; switched to bank
+    ;
+    ldy #0
 LIBWLOOP:
-    lda (TEMP0),y      ; TEMP0 should point at name of entry, step through
+    lda (ALVEC),y      ; TEMP0 should point at name of entry, step through
     beq LIBWEND       ; entry via y
     iny
     bra LIBWLOOP       ; step through name
 LIBWEND:
     iny                 ; jump past lib type 'C' or 'B'
     iny
-    lda (TEMP0),y
+    lda (ALVEC),y
     sta TEMP1+1                 ; hi byte of lib address
     iny
-    lda (TEMP0),y
+    lda (ALVEC),y
     sta TEMP1                  ; lo byte of lib address
 LIBEND:
+    lda ALBANK
+    sta ALVEC                ; reuse ALVEC
+    stz ALVEC+1
+    ldy #ALVEC
+    jsr spush                ; push bank #
     jsr spush_0               ; should have address of first entry of lib n in TEMP1
+    
 LIBNG:
+     ; ********* BANK SWITCH
+    lda TEMP6          ; bank # from backup
+    sta ROM_BANK_REG   ; switched backup
+LIBNGEND:
     jmp next
 
 def_word "libs", "libs", 0
@@ -171,15 +164,21 @@ def_word "libs", "libs", 0
     jmp next
     
 print_libtable:
+    lda ROM_BANK_REG 
+    sta TEMP6       ; backup so can switch back
     lda #>lib_jumptable
     sta TEMP1+1
     ldx #0
 LIBSLOOP:
-    jsr GETLIBENTRY    ; looks up lib entry #x, sets up TEMP1 and TEMP0, y = 0
-    tya
-    bne LIBSEND
+    jsr GETLIBENTRY    ; looks up lib entry #x, uses TEMP 1, sets up ALVEC, ALBANK = bank#
+    bcc LIBSEND        ; C=0 (no entry)
+    inx
+    ; ********* BANK SWITCH
+    lda ALBANK
+    sta ROM_BANK_REG   ; switched to bank
+    ldy #0
 LIBSWLOOP:
-    lda (TEMP0),y      ; TEMP0 should point at name of entry, step through
+    lda (ALVEC),y      ; ALVEC should point at name of entry, step through
     beq LIBSWEND       ; entry via y
     iny
     jsr WRITE_CHAR     ; prints name of library
@@ -188,29 +187,30 @@ LIBSWEND:
     lda #'-'
     jsr WRITE_CHAR
     iny
-    lda (TEMP0),y
+    lda (ALVEC),y
     jsr WRITE_CHAR                   ; print type 'C' or 'B'
     lda #$20
     jsr WRITE_CHAR
     iny
-    lda (TEMP0),y
+    lda (ALVEC),y
     jsr WRITE_BYTE                   ; hi byte of lib address
     iny
-    lda (TEMP0),y
+    lda (ALVEC),y
     jsr WRITE_BYTE                   ; lo byte of lib address
     iny
     lda #'-'
     jsr WRITE_CHAR
-    lda (TEMP0),y
+    lda ALBANK
     jsr WRITE_BYTE                   ; print bank #
     WCRLF_np
-    inx
-    beq LIBSEND
     bra LIBSLOOP
 LIBSEND:
+    ; ********* BANK SWITCH
+    lda TEMP6              ; restore original bank
+    sta ROM_BANK_REG       ; switched to bank
     rts
     
-GETLIBENTRY:               ; get entry pointed to by x
+GETLIBENTRY:               ; get entry pointed to by x.  Uses A, Y, TEMP1; sets ALVEC, ALBANK
     txa
     asl a
     asl a
@@ -222,18 +222,18 @@ GETLIBENTRY:               ; get entry pointed to by x
 LIBSNEXT:
     ldy #0
     lda (TEMP1),y
-    sta TEMP0
+    sta ALVEC                ; lo address of library
     iny
     lda (TEMP1),y
-    sta TEMP0+1
-    dey
-    lda (TEMP0),y
+    sta ALVEC+1              ; hi address of library
+    beq LIBSKIP
     iny
-    ora (TEMP0),y
-    bne LIBSKIP 
+    lda (TEMP1),y
+    sta  ALBANK                 ; store bank #
+    sec
     rts
 LIBSKIP:
-    dey
+    clc
     rts
 ;
 ;-------------------------AUTOLOAD and CLOAD----------------------
@@ -241,33 +241,87 @@ CLOADMSG:
    .byte "cload>"
    .byte 0
 BLOADMSG:
-   .byte "bload:"
+   .byte "bload>"
    .byte $0D, $0A, 0
 ;
 ; ( -- )     autoload a list of scripts
 def_word "autoload", "autoload", 0
     jsr spull_0   ; get end of list
     lda TEMP1
-    sta TEMP7
+    sta ALVEC     ; get lib addr vector
     lda TEMP1+1
-    sta TEMP7+1
+    sta ALVEC+1   ; get lib addr vector
+    jsr spull_0
+    lda TEMP1
+    sta ALBANK    ; get bank
+    
     lda #1
     sta ALFLAG
     jmp next
+;
+;   core functions for autoload interaction with parser
+;
+ALOADTIB:
+    lda ROM_BANK_REG
+    sta TEMP5
+    ; ********* BANK SWITCH
+    lda ALBANK             ; backup, switch banks
+    sta ROM_BANK_REG
+    ldy #0
+    lda #$20
+    sta (TIB),y
+ALOADLOOP:
+    lda (ALVEC),y
+    beq ALOADSKIP
+    iny
+    sta (TIB),y
+    bra ALOADLOOP
+ALOADSKIP:
+    jsr ALOADCHKDONE
+    ; ********* BANK SWITCH
+    lda TEMP5              ; switch banks back
+    sta ROM_BANK_REG
+    iny
+    rts                             ; y points at trailing space
+
+ALOADCHKDONE:
+    iny
+    lda (ALVEC),y
+    bne ALNOTSKIP                   ; calc next address if not done
+    stz ALFLAG                      ; turn off autoload
+    bra ALNOTDONE
+ALNOTSKIP:
+    tya
+    clc
+    adc ALVEC
+    sta ALVEC
+    bcc ALNOTDONE
+    inc ALVEC+1
+ALNOTDONE:
+    dey
+    rts
+;    
 
 ; (a -- )       load a compile-able script from memory, zero term'd
 def_word "cload", "cload", 0
     ;stz ALFLAG        ; clear autoload flag
 CLOAD_IN:
     WSEQ_raw CLOADMSG
-    jsr spull_0        ; address from stack to TEMP1
+    ldy #ALVEC
+    jsr spull        ; address from stack to TEMP1
+    jsr spull_0      ; get bank addr
+    lda TEMP1
+    lda ROM_BANK_REG
+    sta TEMP5         ; backup bank #
+        ; ********* BANK SWITCH
+    sta ALBANK
+    sta ROM_BANK_REG  ; and switch banks
 CLOAD_ENTER:
-  ;  jsr DUMPREG
     ldy #0
     lda #$20
     sta (TIB), y       ; put space at start
 CLOAD_LP:
-    lda (TEMP1), y
+    lda (ALVEC), y
     beq CLOAD_CONT     ; stops at first 0
     jsr WRITE_CHAR     ; echo char out so can see what's being pulled in
     iny                ; yep, skip
@@ -295,12 +349,20 @@ CLOAD_CONT:
 ;
     tya                ; calc next address if want to load more
     clc
-    adc TEMP1
-    sta TEMP1
+    adc ALVEC
+    sta ALVEC
     bcc CLSKIP
-    inc TEMP1+1
+    inc ALVEC+1
 CLSKIP:
-    jsr spush_0        ; push next addr on stack if wanted
+    ; ********* BANK SWITCH
+    lda TEMP5         ; restore bank #
+    sta ROM_BANK_REG  ; and switch banks
+    lda ALBANK
+    sta TEMP1
+    stz TEMP1+1
+    jsr spush_0      ; push bank ahead of addr
+    ldy #ALVEC
+    jsr spush        ; push next addr on stack if wanted
 .ifdef DEBUG
     jsr DUMPREG
 .endif
@@ -317,6 +379,13 @@ BLOAD_IN:
     WSEQ_raw BLOADMSG
     jsr spull_0          ; address from stack to TEMP1
 
+    jsr spull_1      ; get bank addr
+    lda ROM_BANK_REG
+    sta TEMP5         ; backup bank #
+        ; ********* BANK SWITCH
+    lda TEMP2
+    sta ROM_BANK_REG  ; and switch banks  
+    
 BLAGAIN:
     lda NEXTHEAP
     sta BACKHEAP                ; backup NEXTHEAP to BACKHEAP
@@ -377,8 +446,13 @@ BLFINISH:
     jsr BLTESTEND
     bcs BLENDEND
     jmp BLAGAIN                  ; next word
-;    jsr spush_0                 ; push next/last address?
+
 BLENDEND:
+        ; ********* BANK SWITCH
+        ; restore backup
+    lda TEMP5
+    sta ROM_BANK_REG  ; and switch banks 
+    
     jmp next
 
 BLTESTEND:
@@ -795,10 +869,12 @@ def_word "insz", "insz", 0   ; compare two strings, find smaller in larger
     jsr spull_2    ; TEMP3 has length of small string
     jsr spull_1    ; TEMP2 has addr of string to find
     jsr spull_0    ; TEMP1 has addr of string to search, zero termed
+    stz DELIM
     jsr INSTR      ; returns offset in TEMP2
     jsr spush_1
     jmp next
-    
+;
+;
 INSTR:               ; TEMP1 has addr of string to search, zero termed
                      ; TEMP2 has addr of string to find
                      ; TEMP3 has length of search string
@@ -808,11 +884,13 @@ INSTRLP:
  ;   jsr DUMPREG
     
     lda (TEMP1),y
+;    cmp DELIM
     beq INSTRNONE
     sec
     sbc (TEMP2),y
     inx
     iny
+;    beq   INSTRNONE     ; if rolls over, stop
     and #$FF            ; just need a test
     bne INSTRINC
     cpx TEMP3
@@ -848,21 +926,113 @@ INSTROK:
 ;    return OFFSET.  If no luck, return next page to search.
 ;
 ;    NOTE:  I need alternate ways to terminate this search, built in.
-; 
+;
+;   ( s1 s0 -- off ) 
 def_word "bin&", "binamp", 0
-    jsr spull_0   ; address to start
+    jsr spull_0   ; address to search
     jsr spull_1   ; byte to search for.  ignore MSB
     jsr BINAMP
     jsr spush_0
     jmp next
- 
+;
+;   ( s1 s0 -- off )
 def_word "bind&", "binampd", 0   ; search to delimeter at DELIM
-    jsr spull_0   ; address to start
+    jsr spull_0   ; address to search
     jsr spull_1   ; byte to search for.  ignore MSB
     jsr BINAMPD
     jsr spush_0
     jmp next
+;
+;  ( s1 s0 len -- off )
+def_word "bins&", "binamps", 0    ; search for binary seq in memory
+    jsr spull_2   ; length
+    jsr spull_0   ; address to search 
+    jsr spull_1   ; binary seq to search for
+    lda TEMP2
+    sta TEMP4     ; backup to TEMP4
+    lda TEMP2+1   
+    sta TEMP4+1
+    stz TEMP5     ; to tally offsets
+BINSA_LOOP:   
+    jsr BINSAMP
+    bcs  BINSA_DONE
+    inc TEMP5
+    lda TEMP2
+    sta TEMP1
+    lda TEMP2+1
+    sta TEMP1+1
+    beq BINSA_NONE           ; if wrapped to zero, we're done looking
+    lda TEMP4
+    sta TEMP2
+    lda TEMP4+1
+    sta TEMP2+1
+    bra BINSA_LOOP
+BINSA_NONE:
+    lda $FF
+    sta TEMP2
+    sta TEMP2+1    
+BINSA_DONE:
+    lda TEMP5
+    sta TEMP2+1
+    jsr spush_1   ; TEMP2 returns with offset or addr of next page
+    jmp next
+    
+; ---------------    
 
+BINSAMP:             ; TEMP1 - starting addr, TEMP2 - addr of seq, TEMP3 - length
+    ldy #0
+BINS_LP0:    
+    ldx #0
+BINS_LP1:
+
+    jsr DUMPREG
+    
+    lda (TEMP1),y
+    sec
+    sbc (TEMP2),y
+    beq   BINS_MATCH
+    txa                ; NO match
+    sta TEMP3+1        ; capture X
+    tya
+    sec
+    sbc TEMP3+1
+    tay
+    iny
+    beq   BINS_NONE
+    lda TEMP2
+    dec
+    sta TEMP2
+    cmp #$FF
+    bne   BINS_SK0
+    dec TEMP2+1
+BINS_SK0:
+    bra   BINS_LP0
+BINS_MATCH:
+    inx
+    cpx TEMP3
+    beq   BINS_DONE
+    iny
+    beq   BINS_NONE
+    bne   BINS_LP1
+BINS_DONE:
+    tya
+    inc a
+    sec
+    sbc TEMP3       ; subtract the length
+    sta TEMP2      ; copy Y - len + 1 to TEMP2 for push
+    stz TEMP2+1
+    sec
+    rts
+
+BINS_NONE:          ; copy TEMP1+1 page back
+    lda TEMP1       ; to TEMP2
+    sta TEMP2
+    lda TEMP1+1
+    inc a
+    sta TEMP2+1
+    clc
+    rts
+; ---------------
 BINAMP:
     ldy #0
 BINAMPLP:
@@ -878,9 +1048,8 @@ BINAMP_FOUND:
     rts
 BINAMP_NONE:
     inc TEMP1+1        ; and this is one page ahead, if NOT found
-BINAMP_END:
     rts
-
+; ---------------
 BINAMPD:               ; search until found or delimeter
     ldy #0
 BINAMPDLP:
@@ -901,8 +1070,10 @@ BINAMPD_NONE:
 ;
 ;----------- needed string words, using PAD addresses with result back into PAD ----------------
 ;
+;  szlt / szrt (left/right) just special cases of szmid
+;
 ;def_word "szmid", "szmid", 0                       ; note, this needs to work with 'sn's as well
-;def_word "sz+", "concatz", 0                       ; and these two may be able to share code
+;def_word "sz+", "concatz", 0                       ; and these two may be able to share most code
 ;def_word "sn+", "concatn", 0
 ;def_word "szrev", "szrev", 0
 ;

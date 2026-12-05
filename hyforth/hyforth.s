@@ -279,8 +279,9 @@ TEMPA:      .word 0            ; TEMP var A                     $A4
 TEMPB:      .word 0            ; TEMP var B                     $A6
 TEMPC:      .word 0            ; TEMP var C                     $A8
 TEMPD:      .word 0            ; TEMP var D                     $AA
-TEMPE:      .word 0            ; TEMP var E                     $AC
-TEMPF:      .word 0            ; TEMP var F                     $AE
+TEMPEb:      .byte 0            ; TEMP var E (byte)             $AC
+ALBANK:     .byte 0            ; AUTOLOAD/CLOAD BANK            $AD
+ALVEC:      .word 0            ; AUTOLOAD/CLOAD VECTOR          $AE
 ;
 ;                 Utilities, some BIOS crossover
 ;
@@ -364,10 +365,10 @@ TEMP4:    .word $0     ; fourth  (two bytes)                   $F6
 NXTTOK:     .word $0   ; next token in tib (INBUF)             $F8
 BACKHEAP:   .word $0   ; hold 'here while compile              $FA
 supprint:              ; suppress printing in MEMCPY
-TEMP5:   .res 1        ;    WORDS, supprint for MEMCPY         $FC
-TEMP6:   .res 1        ;    WORDS, DIGCOUNT, TEXTGET           $FD
+TEMP5:   .res 1        ;    WORDS, supprint for MEMCPY, TXG3   $FC
+TEMP6:   .res 1        ;    WORDS, DIGCOUNT, TXG3              $FD
 HFE_T2:                ;   third temp variable for HyFedit
-TEMP7:   .res 2        ;    AUTOLOAD, HyFedit                  $FE
+TEMP7:   .res 2        ;   HyFedit                             $FE
 ;
 ; *** $B0-$FF total usage in ZP, including TEMP vars ***
 ;
@@ -485,11 +486,11 @@ reset:                           ; leaves heap, memory area, and screen buffer a
     sta DFLAG
 ;
     lda #<STARTAUTO                ; check to see if anything to autoload
-    sta TEMP1
+    sta ALVEC
     lda #>STARTAUTO
-    sta TEMP1+1
+    sta ALVEC+1
     ldy #0
-    lda (TEMP1),y
+    lda (ALVEC),y
     beq warm_next
 
     stz STATUS                   ; status is 'interpret' == \0  
@@ -499,6 +500,10 @@ reset:                           ; leaves heap, memory area, and screen buffer a
     ;
     ;  stz DFLAG           ; start debug
     ;
+    lda #0
+    sta ALBANK             ; make sure we're on bank #0
+    sta TEMP5
+    sta ROM_BANK_REG
     jmp CLOAD_ENTER
 ;
 warm_next:
@@ -1053,7 +1058,7 @@ STARTAUTO:
 ;
 ;    see ftrain.s and bload.s for examples of library format details
 ;
-LASTLIB = 7
+LASTLIB = 10
 lib_jumptable:
     LIBENTRY (LT_FCORE + COPYSTART - RAMSTART), 0
     LIBENTRY (LT_FEXTRA + COPYSTART - RAMSTART), 0 
@@ -1062,9 +1067,12 @@ lib_jumptable:
     LIBENTRY (LT_BLOAD + COPYSTART - RAMSTART), 0
     LIBENTRY (LT_EDITTEST + COPYSTART - RAMSTART), 0
     LIBENTRY (LT_SYSVARS + COPYSTART - RAMSTART), 0
-    LIBENTRY (LT_FASM + COPYSTART - RAMSTART), 1
-    .res 32           ; keep 64 bytes reserved for libraries; keeping bank and extra byte now
+    LIBENTRY LT_FASM, 1
+    LIBENTRY LT_FASMB, 1
+    LIBENTRY LT_B1TEST, 1
+    .byte 0,0
 lib_jumps_end:
+    .res (62 - (lib_jumps_end - lib_jumptable))           ; keep 64 bytes reserved for libraries; keeping bank and extra byte now
 ;
 ;--------------------------------------------------------------------
 ;
@@ -1081,10 +1089,38 @@ err_jumptable:
     ERR_entry SEC_ERR               ; writing to dangerous RAM areas - error $06
     ERR_entry SYS_ERR               ; error on return from SYSCALL - error $07
     ERR_entry PAD_ERR               ; PAD out of memory - error $08
-    .byte 0, 0, 0, 0, 0, 0   ; extra padding, dynamically add more messages
-    .byte 0, 0, 0, 0, 0, 0   
-    .byte 0, 0                     ; keep to 16 entries
+    .byte 0,0
 err_jumps_end:
+    .res (32 - (err_jumps_end - err_jumptable)) 
+;
+;  error messages  - these can be in RAM or ROM, but the hardcoded ones
+;    can all be together for convenience.
+;
+err_messages:
+RPTR_ERR:
+    .byte " !RT PTR ERROR!"
+    .byte 0
+SPTR_ERR:
+    .byte " !DS PTR ERROR!"
+    .byte 0
+DIV_ERR:
+    .byte " !DIV ZERO!"
+    .byte 0
+OOM_ERR:
+    .byte " !LOW MEM!"
+    .byte 0
+UKW_ERR:
+    .byte " !UNK WORD!"
+    .byte 0
+SEC_ERR:
+    .byte " !SECURITY!"
+    .byte 0
+SYS_ERR:
+    .byte " !SYS ERR!"
+    .byte 0
+PAD_ERR:
+    .byte " !PAD OOM!"
+    .byte 0
 ;    
 ;-----------------------------------------------------------------------
 ;
@@ -1300,7 +1336,8 @@ ends:                            ; end marker of hardcoded primitives
 ;
 ;-----------------------paged ROM banks ---------------------------------
 ;
-;   Bank 1 is the current new experimental bank
+;   Bank 1 is the current new experimental bank, with HyForth assembler ROM
+;    components.
 ;
 ;   Bank 2 has Hydra BASIC on it
 ;

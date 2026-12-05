@@ -1,5 +1,5 @@
 -------------------
-MEMORY MAP as assembled, 10/15/25
+MEMORY MAP as assembled, 12/4/26
 -------------------
 zeropage
 $00     - shared RAM switch
@@ -7,7 +7,7 @@ $01     - paged ROM switch
 $03-$06 -  *** reserved for task switcher ***
 $07-$2E - BIOS / OS stuff
 $2F-$AF -  *** FREE TO USE ***
-$B0-$FF - Debug, Math, ANSI, HyFedit and HyForth
+$A0-$FF - Debug, PAD, Math, ANSI, HyFedit and HyForth
 
 buffers and Forth stacks
 $0100       - 6502 stack
@@ -22,15 +22,19 @@ $0900-$09FF - clipboard/command history
 Forth in RAM
 $0A00-$0A05 - Forth startup
 $0A06-$0A48 - editor vars, library jump table, err/msg jump table
-$0A48~$2200 - current Forth words heap, working up
+$0A48-$0B80 - common code subs
+$0A48~$2A00 - Forth words heap, working up
+$2A00~$3000 - assembler words heap
 $2200-$7BFF - Forth heap (working up) <-> memory space (working down)  $5A00 (20Kb+)
 $7C00-$7FFF - Forth screen buffer
 
 paged_ram
 $8000-$9FFF - **!! not used cuz some banks of shared RAM area unreliable !!**
+$9000       - assembly program test area
+$9800       - assembler user symbol table
 
 paged_rom
-    HyForth 0.91 ROM image:
+    HyForth 0.95 ROM image:
 $A000-$Bxxx - Forth COPYTORAM, initial heap, training words
     $A000->$0800->$EC00 - Forth cold start
     $A003 - Forth COPYTORAM  (copy RAM image from paged ROM)
@@ -45,9 +49,9 @@ $E000-$E110 - OS_MAIN, SHELL
 $E111-$E2FF - *** available for shell, initialization ***    ($1D0)
 $E300-$E656 - utilites - sound init, debug, memcpy, math     ($120)
 $E800-$EB80 - disassmbler                                    ($80)
-$EC00~$F4BC - Forth ROM core
-$F4BC~$F692 - HyFedit
-$F6xx-$F7FF -  *** available for use ***                     ($160)
+$EC00~$F320 - Forth ROM core
+$F320~$F503 - HyFedit
+$F5xx-$F7FF -  *** available for use ***                     ($300)
 $F800-$F821 - thunks (BIOS entry point jump table)
     TH_READ_CHAR           ; $F800
     TH_WRITE_CHAR          ; $F803
