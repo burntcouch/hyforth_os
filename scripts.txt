@@ -15,8 +15,6 @@ fa_TH_CLEAR_SCR:
   .byte "_TH_CLEAR_SCR"
   .byte 0, <TH_CLEAR_SCR, >TH_CLEAR_SCR
 
-  
-  
 For byte symbols
 search : al\s0000[0-9A-Z]+\s\.(.+)\n
 replace: fa_(\1):\n  \.byte \"_(\1)\"\n  \.byte 1, <(\1)\n
