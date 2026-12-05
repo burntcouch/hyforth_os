@@ -801,110 +801,10 @@ fasm:
 .byte 0
 .byte 0,0
 ;
+; ---------------------------------------------------------------------
+;    Lookup tables for op code conversion - see explanation in 'hfa.s'
+; ---------------------------------------------------------------------
 FA_OPLOOKUP:                                     ; about 263 bytes as of 11/20/26
-;
-; ADDRESS MODES
-;  0 - A            A  -(1)
-;  1 - #            n  -(2)
-;  2 - (zp, x)      ix -(2)
-;  3 - (zp), y      iy -(2)
-;  4 - (zp)         iz -(2)
-;  5 -  zp          z  -(2)
-;  6 -  zp, x       zx -(2)
-;  7 -  zp, y       zy -(2)
-;  8 -  a, y        ay -(3)
-;  9 -  a           a  -(3)
-;  A -  a, x        ax -(3)
-;  B - indirect     i  -(3)
-;  C - indirect     ia -(3)
-;
-;------------------
-;
-;   8 opcode FAMILY tables.  **NOTE*** all subtables end with $03, which is not a valid opcode.
-;    $03 is used to detect end of one table and switch to next.
-;    $03, $03 is end of table.
-;
-;   14 x 14 bytes addressing mode / size table, so line terminations unnecessary
-;
-;   addr mode 0 is 1 byte, 1 to 7 are 2 bytes, 8 to C are 3 bytes
-;
-;   sng1, sng3 have none or one address mode
-;
-;   A, n, ix, iy, iz, z, zx, zy, ay, a, ax, i, ia are all SUFFIX's used on opcodes...so
-;     e.g. instead of LDA ($XXXX),y  you will say 'LDAiy XXXX'.
-;   Other examples
-;     INC A ==> INCA
-;     BIT #$45 ==> BITn 45
-;     JMP (:00),x will be JMPia :00
-;
-;     but...BCC :B3 ==> BCC :B3  (before offset calculations)
-;
-;   ..and so on.
-;
-;    FULL PROGRAM EXAMPLE
-;
-;    .org 800
-;    :80 F803   ( WRITE_CHAR )
-;    :81 F0     ( TEMP1 )
-;    :82 F1     ( TEMP1+1 )
-;
-;    JSR :00                 ( jump to start )
-;    :01
-;    .byte 41 42 43 44 00    (ABCD, zero term'd)
-;    :00
-;    LDAn <:01             ( top byte of address) 
-;    STAz :81               ( TEMP1 in Forth )
-;    LDAn >:01             ( bottom byte)
-;    STAz :82              ( TEMP1+1 in Forth )
-;    LDYn 00
-;    :02                   ( top of loop )
-;    LDAiy F0
-;    JSR :80               ( print character )
-;    BNE :02               ( branch to top of loop )
-;    RTS
-;
-; ----------------------------
-;   So...in HyForth itself you'd do something like this after startup:
-;
-;  HF> 10 lib autoload  ( load FASM library )
-;  HF> feclr      ( clear screen buffer )
-;  HF> fa+ .org 800
-;  HF> fa+ :80 F803 ( WRITE CHAR )
-;  ....
-;  HF> fa+ RTS
-;  HF> faasm      ( well, just do it, store in buffer )
-;  HF> faload     (  put it in memory from buffer )
-;  HF> $800 1 disasm
-;
-;  [ DISASM output of page at $800 ]
-;
-;
-;   A bit Forthy and astringent, I agree, but....
-;
-;
-;   PROCEDURE:
-;      lookup mnemonic in MN_STRING to find offset table value
-;      lookup offset value in MN_OFFSETS to get 'base' mnemonic op code
-;      lookup 'base' code from MN_OFFSETS table in FAMILY tables FA_sng1, sng3, mb, br, tba, mma, mmb
-;         if not there, look through first byte of addr sequence (STZ thru JMP)
-;         this will give you the 'base family' code
-;      SAVE base family code appearing in table where found
-;      lookup address mode in corresponding row using base family code
-;      ADD value in that row/column to mnemonic 'base' opcode (not base family code)
-;      This should be correct OPCODE
-;      
-;      BYTES:  table sng1 and address mode 'A' (index 0) are single byte codes
-;              tables mb, br, and modes 1 thru 7 are 2 byte codes
-;              table sng3 and modes 8 thru C are 3 byte codes
-;
-;      BRANCHES:  note when opcode found and mark 'relative' byte with $00 or $FF until
-;            label offset calculated and filled in.  BBR / BBS opcodes will also have to be adjusted
-;            based on what digit follows mnemonic, e.g. (BBR lookup yields $0F, BBR6 requires
-;            adding $60 to $0F...)
-;
-;      RMB/SMB:  these OPCODES will also have to be adjusted based on following digit
-;
-;--------------------- 34
 ;                           SZ TO ADDESS MODE
 ; 
 FA_amtable1 = FA_xamt1
@@ -994,7 +894,10 @@ FA_JMP:
  .byte 0     ; backstop at end
 fasm_end:
 ;
-;
+; ---------------------------------------------------------------------
+;    System symbols - some items converted from os_rom.lbl file
+;        (Regexp scripts for conversion in scripts.txt)
+; ---------------------------------------------------------------------
 FA_SYMBOLS:
 ;
 ;  zero page
