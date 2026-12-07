@@ -1087,7 +1087,19 @@ def_word "fedisp", "fedisp", 0
     jsr HFE_WARM                    ; note: as of 11/4/26, only diff between HFE_WARM and _COLD
     jmp next                        ; is a flag set to say which entry point was used.  May be more use later.
 ;
+def_word "fed\", "fedtog", 0          ; toggles editor display on/off
+    lda FEFLAG                        ; FEFLAG will also be general
+    eor #$01                         ; toggle bit 0
+    sta FEFLAG
+    jmp next                        ; for it at GLNORMAL
 ;    
+def_word "fea\", "featog", 0         ; toggle between single and double column mode
+    lda FEFLAG                       ; FEFLAG will also be general
+    eor #$02                         ; toggle bit 1
+    sta FEFLAG
+    jsr HFE_SCRINIT                  ; reset rows/colums
+    jmp next                    
+
 def_word "febuf", "febuf", 0
     lda DSPTR                   ; if nothing in stack...
     cmp #DSEND                 
@@ -1146,7 +1158,7 @@ FEDIT_EOL:
     sta (HFE_BPTR),y    
     lda HFE_BPTR
     clc
-    adc #$40
+    adc HFECOLS                 ; instead of hardcoded to #$40
     bcc FEDIT_SK0
     inc HFE_BPTR+1
 FEDIT_SK0:

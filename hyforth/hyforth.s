@@ -278,8 +278,12 @@ FLAGS:      .byte 0            ; all purpose flags byte         $A3
 TEMPA:      .word 0            ; TEMP var A                     $A4
 TEMPB:      .word 0            ; TEMP var B                     $A6
 TEMPC:      .word 0            ; TEMP var C                     $A8
-TEMPD:      .word 0            ; TEMP var D                     $AA
-TEMPEb:      .byte 0            ; TEMP var E (byte)             $AC
+HFE_APTR:   .word 0            ; pointer to second column       $AA  (HyFedit, assembler view)
+FEFLAG:     .byte 0            ; FE display status              $AC
+   ;  bit 0 - display on/off
+   ;  bit 1 - single (0), double column (1)
+   ;  .... and more to come ...
+   ;
 ALBANK:     .byte 0            ; AUTOLOAD/CLOAD BANK            $AD
 ALVEC:      .word 0            ; AUTOLOAD/CLOAD VECTOR          $AE
 ;
@@ -508,6 +512,8 @@ reset:                           ; leaves heap, memory area, and screen buffer a
 ;
 warm_next:
     stz ALFLAG                   ; autoload flag OFF
+    stz FEFLAG                   ; clear all editor flags off. bit 0 display, bit 1 dbl/single column
+    jsr HFE_SCRINIT
     
 abort:                            ; clear DS (clear data stack)
     ldy #<DSEND
@@ -657,6 +663,11 @@ getline:   ; drop rts of try, fall through to 'token'
     jmp GETLNSKIPCRLF
 
 GLNORMAL:
+    lda FEFLAG            ; check editor display flag
+    and #$01
+    beq GLPROMPT
+    jsr HFE_WARM          ; and do that thing if set
+GLPROMPT:
     WSEQ_raw HYPROMPT    ; print prompt
 ;
     ldy #0   ; leave the first
@@ -672,7 +683,7 @@ GETREADLOOP:            ; character read loop
     jsr READ_CHAR_NE    ; read with no echo, so we can write back what we want
     bcc GETREADLOOP
     ;
-    ;  will check here for ctrl-a,c,v,x
+    ;  will check here for ctrl-s,c,v,x
     jsr CTRLCHECK
     bcs GETREADLOOP
     ;
@@ -1197,34 +1208,57 @@ CLR_SCREENBUF:
 ;               clear screen buffer; default is 16 rows of 63 + 1 columns
 ;           assembly format is two columns with 16 rows of 31 + 1 columns each
 ;
-    lda HFEROWS
-    sta TEMP5                       ; count rows from HFEROWS
+;    lda HFEROWS
+;    sta TEMP5                       ; count rows from HFEROWS
+;    lda #<SCRBUF
+;    sta TEMP0
+;    lda #>SCRBUF
+;    sta TEMP0 + 1    
+;clrscrbuf0:
+;    lda #$20
+;    ldx HFECOLS                       ; count down from HFECOLS
+;    dex
+;    ldy #0
+;clrscrbuf1:
+;    sta (TEMP0),y
+;    iny
+;    dex
+;    bne clrscrbuf1               ; and last col in row is zero, so...
+;    lda #0                       ; all rows zero term'd but
+;    sta (TEMP0),y                ; don't know if really need
+;    lda TEMP0                    ; to clear rows this way or not, yet.
+;    clc
+;    adc HFECOLS
+;    bcc clrscrbuf2
+;    inc TEMP0+1
+;clrscrbuf2:
+;    sta TEMP0
+;    dec TEMP5
+;    bne clrscrbuf0
+;    rts
+;
+;   NEW VERSION
+;
+;               clear screen buffer: 1024 bytes  (1 x 64 x 16 or 2 x 32 x 16 or 3 x 21 x 16 or 4 x 16 x 16)
+;
+    lda #4    ; for 4 x 256 bytes
+    sta TEMP5                  
     lda #<SCRBUF
     sta TEMP0
     lda #>SCRBUF
     sta TEMP0 + 1    
 clrscrbuf0:
     lda #$20
-    ldx HFECOLS                       ; count down from HFECOLS
-    dex
     ldy #0
 clrscrbuf1:
     sta (TEMP0),y
     iny
-    dex
-    bne clrscrbuf1               ; and last col in row is zero, so...
-    lda #0                       ; all rows zero term'd but
-    sta (TEMP0),y                ; don't know if really need
-    lda TEMP0                    ; to clear rows this way or not, yet.
-    clc
-    adc HFECOLS
-    bcc clrscrbuf2
+	bne clrscrbuf1        
     inc TEMP0+1
-clrscrbuf2:
-    sta TEMP0
     dec TEMP5
     bne clrscrbuf0
     rts
+
 ;
 ;
 ;

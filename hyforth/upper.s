@@ -617,16 +617,19 @@ DOCTRLS:
     lda (PADPTR),y
     sta TEMP1+1
     ldx #TEMP1
-;    lda #3
     lda #4                  ; skip leading space
     jsr addwx
     lda HFE_CV              ; paste at current row
     sta TEMP2
     jsr FELIN               ; get row address from TEMP2, returns addr to TEMP2
     jsr FECPY_TOC           ; and at current column
-    ldy TEMP5                     ; restore y
-    sec                           ; C=1 means eat keystroke w/o save to buffer or echo
-    jmp CTRLEND
+    lda HFE_CV
+    cmp HFEROWS
+    beq  DOCTRLSSK0
+    inc a
+    sta HFE_CV
+DOCTRLSSK0:    
+    jmp CTRLKILLLINE          ; kill line instead?
 
 JMPCTRLV:
     jmp DOCTRLV
@@ -643,21 +646,16 @@ DOCTRLC:
 
 DOCTRLX:
     jsr TIB2PAD                   ; backs up Y to TEMP5, too.
-    ldy TEMP5    
-    lda #$20
-    jsr WRITE_CHAR    
-    jsr WRITE_CHAR
-DOCXBSPC:
-    lda #$08            ; backspace twice, space once
-    jsr WRITE_CHAR
-    jsr WRITE_CHAR
-    lda #$20
-    jsr WRITE_CHAR
-    dey
-    bne DOCXBSPC
-    sec                  ; C=1 means eat keystroke w/o save to buffer or echo
-    jmp CTRLEND
-    
+CTRLKILLLINE:                     ; both ctrl-s and -x kill the line
+    WCRLF
+    pla            ; pull pushed A
+    pla            ; pull jsr
+    pla            ; pull jsr
+    jmp quit                          ; yep, this works
+
+;
+;  copy TIB to PAD
+;
 TIB2PAD:
     sty TEMP5                      ; save y to restore if necc.
     lda PADPTR

@@ -52,7 +52,6 @@ HFE_VTC = $7C              ; for vertical frame   '|'
 ;.segment "ZEROPAGE"
 ; **** hyforth.s ZP
 ;
-;.org $C0
 ;HFE_BPTR:   .res 2             ; pointer into 1K buffer      $C0
 ;HFE_CH:     .res 1             ; cursor horizontal           $C2
 ;HFE_CV:     .res 1             ; cursor vertical             $C3
@@ -95,15 +94,17 @@ HFE_VTC = $7C              ; for vertical frame   '|'
 ;
 ;
 ;---------------------------------------------------------------------
-;  hyforth.s starts at $0800
+;  hyforth.s starts at $0A00
 ;
-;  space reserved for *stuff* at $0806 to $0825
+;  space reserved for *stuff* at $0A06 to $0A25 or so
 ;
-;HFE_RSV:           ; at $0806
+;HFE_RSV:           ; at $0A06
 ;HFECOLS:        ; offsets to data in RAM
-;    .byte $3F    ; 63 columns w/ $00 or $09 in rightmost
+;    .byte $40    ; 63 columns w/ $00 or $09 in rightmost
+;    or $20 for two columns
 ;HFEROWS:
 ;    .byte $10    ; 16 rows
+;    or $20 for two columns
 ;HFEBUF:
 ;    .res 2       ; addr to buffer
 ;             ideally, we would allocate 1K with 'malloc', then copy 
@@ -116,34 +117,30 @@ HFE_VTC = $7C              ; for vertical frame   '|'
 ;    .byte 0, 0, 0, 0, 0, 0, 0    ; title of screen - zero terminated string, up to 12 chars incl \0
 ;
 ;---------------------------------------------------------------------
-;.segment "FORTH_EDIT"
-;                             ; this will be at $F500 until further notice...
+;
+;    CONVENTION:  capitalized labels are called externally, lower case internally
+;
 HFE_WARM:
   lda #1                      ; set 'warm start' flag, HFE_T0H
   sta HFE_T0H
   bra hfe_warmover                    ; skip over next inst 
-HFE_COLD:
+  
+HFE_COLD:                     ; seldom needed.  Forth functions cover most of this.
   stz HFE_T0H
   stz HFE_CH                  ; set cursor position
   stz HFE_CV
 hfe_warmover: 
   lda HFEBUF+1
-  sta HFE_BPTR+1
+  sta HFE_BPTR+1            
   lda HFEBUF                   ; find out where screen buffer is
   sta HFE_BPTR
-  jsr HFE_SCRINIT
-
-  jmp HFE_START
-
-HFE_START:
   jsr  HFE_SCRINIT
-  jsr  HFE_REDRAW
-  
-HFE_PARSE:
+  jsr  hfe_redraw
 
-hfe_getline:
+;hfe_parse:             ;   obviated for now
+;hfe_getline:           ; since Forth parser does this
 
-HFE_EXIT:       
+hfe_exit:    
   rts
 ;
 ; end of main HyFedit code
@@ -151,52 +148,77 @@ HFE_EXIT:
 ;-------------------------------------------
 ;   Screen Init
 HFE_SCRINIT:
-  ;jsr ANSICLS
+  lda FEFLAG
+  and #$02
+  beq   hfe_init_onecol 
+  lda #$20
+  sta HFECOLS
+  sta HFEROWS
+  bra   hfe_init_cont
+hfe_init_onecol:
   lda #$40         ; 64 columns, including line ending
   sta HFECOLS
   lda #$10         ; 16 rows
   sta HFEROWS
+hfe_init_cont:
   rts
   
 ;-------------------------------------------
 ;   Redraw
-HFE_REDRAW:
-  jsr hfe_draw_dline                     ; draw top line
-  jsr hfe_draw_title                     ; draw title line
-  jsr hfe_draw_dline                     ; draw border 
-  ldx HFEROWS
-  lda #$30
+hfe_redraw:
+  jsr  hfe_draw_dline                     ; draw top line
+  jsr  hfe_draw_title                     ; draw title line
+  jsr  hfe_draw_dline                     ; draw border 
+  ldx #$10                               ; NOT HFEROWS.  Regardless of how many total rows, 
+  lda #0                                  ;  we only draw 16 SETS of columns.
   sta HFE_T1                              ; for line #
-HFE_LP0:
-  jsr hfe_draw_bline
-;  iny
-;  tya
+hfe_re_lp0:
+  lda FEFLAG
+  and #$02
+  beq   hfe_do_onecol
+  jsr   hfe_draw_aline                    ; draw two columns
+  bra   hfe_do_colcont
+hfe_do_onecol:
+  jsr   hfe_draw_bline                    ; draw one column
+hfe_do_colcont:
   lda HFECOLS
   clc
   adc HFE_BPTR                           ; update pointer to get to
   sta HFE_BPTR  
-  bcc HFE_SK0                            ; next line.
+  bcc   hfe_re_sk0                            ; next line.
   inc HFE_BPTR + 1
-HFE_SK0:
+hfe_re_sk0:
+  lda HFECOLS                             ; and increment 2nd column pointer also
+  clc
+  adc HFE_APTR                           ; update pointer to get to
+  sta HFE_APTR  
+  bcc  hfe_re_sk00                            ; next line.
+  inc HFE_APTR + 1
+hfe_re_sk00:
   lda HFE_T1                             ; for printed line count
   inc a                                  ; increment for next 
-  cmp #$3A                               ; line, and see if need
-  bne HFE_SK1                            ; alpha hex yet.
-  clc
-  adc #7                                 ; yup.  It's now 'A'
-HFE_SK1:
   sta HFE_T1
   dex
-  bne HFE_LP0
-  jsr hfe_draw_dline                     ; draw bottom line 
+  bne  hfe_re_lp0
+  jsr  hfe_draw_dline                     ; draw bottom line 
   rts
 ;
 ;  *** draw horizontal line
 ;
 hfe_draw_dline:
+  lda FEFLAG
+  and #02
+  beq   hfe_dd_onecol
+  lda HFECOLS
+  asl
+  clc
+  adc #9
+  bra hfe_dd_colcont
+hfe_dd_onecol:
   lda HFECOLS
   clc
-  adc #4
+  adc #5                              ; 5 for new width 12/6/26
+hfe_dd_colcont:
   tax
 hfe_ddloop:
   lda #'-'
@@ -211,9 +233,22 @@ hfe_ddloop:
 hfe_draw_title:
   lda #'|'
   jsr WRITE_CHAR
-  ldy #20
-  ldx HFECOLS
-  inx
+  lda FEFLAG
+  and #02
+  beq   hfe_dt_onecol
+  ldy #24                     ; for new width 12/6/26
+  lda HFECOLS                  ; 24 cols for two column version
+  asl
+  clc
+  adc #6
+  bra   hfe_dt_colcont  
+hfe_dt_onecol:
+  ldy #22                      ; for new width 12/6/26
+  lda HFECOLS                  ; 24 cols for two column version
+  clc
+  adc #2
+hfe_dt_colcont:
+  tax
   lda #$20
 hfe_dtloop0:
   jsr WRITE_CHAR
@@ -257,6 +292,69 @@ hfe_dtloop2:
 ;  *** draw line from buffer
 ;  
 hfe_draw_bline:
+  phx
+  lda HFE_BPTR
+  sta TEMP0
+  lda HFE_BPTR+1
+  sta TEMP0+1
+  ldx #0
+hfe_db_froma:
+  jsr   hfe_draw_col
+  lda #'|'
+  jsr WRITE_CHAR  
+  WCRLF_np                      ; CRLF w/o push/pull of A
+  plx
+  rts
+
+hfe_draw_aline:                  ; draw two column line
+   phx
+   lda HFE_BPTR          ; first column
+   sta TEMP0
+   lda HFE_BPTR+1
+   sta TEMP0+1
+   ldx #0
+   jsr   hfe_draw_col
+   ;
+   inx                   ; now second column
+   lda TEMP6
+   pha
+   stz TEMP6
+   lda HFECOLS
+   clc
+   ldy #4
+ hfe_da_lp0:
+   rol
+   rol TEMP6
+   dey
+   bne   hfe_da_lp0
+   clc
+   adc HFE_BPTR
+   sta TEMP0
+   lda TEMP6
+   adc HFE_BPTR+1
+   sta TEMP0+1
+   pla
+   sta TEMP6
+   jmp   hfe_db_froma           ; use tailend of _bline, including plx
+;
+;     WOULD BE NICE, BUT...needed?
+;
+;hfe_draw_cline:              ; multicolumn version
+;   phx
+;   lda HFECOLS
+;   asl
+;   asl
+;   asl
+;   asl                      ; mult by 16
+;   sta TEMP5                ; offset per column
+;   
+;hfe_dcl_lp0:
+;   lda HFE_BPTR
+;   sta TEMP0
+;   lda HFE_BPTR+1
+;   sta TEMP0+1   
+   
+hfe_draw_col:                  ; draw a column
   lda #'|'
   jsr WRITE_CHAR
   ;
@@ -266,113 +364,78 @@ hfe_draw_bline:
   sta Z_ANSI1+1
   jsr ANSICOL  
   ;
-  lda HFE_T1                     ; line #  
-  jsr WRITE_CHAR                 ; print it
+  txa                   ; x is zero for first col
+  beq  hfe_dc_sk0
+  tay
+  lda #$10              ; but SHOULD mult times X in case 3+ columns
+hfe_dc_yloop:
+  dey
+  beq  hfe_dc_sk0
+  clc
+  adc #$10
+  bra  hfe_dc_yloop
+hfe_dc_sk0:
+  clc
+  adc HFE_T1                     ; line #
+  jsr WRITE_BYTE                 ; print it
   ;
   stz Z_ANSI1
   stz Z_ANSI1+1        ; and back to normal
   jsr ANSICOL  
   ;  
-  lda #'|'
+  lda #'>'
   jsr WRITE_CHAR
+  
   ldy #0
-hfe_db_loop0:
-  lda (HFE_BPTR),y                ; if \0 or tab,
-  beq hfe_db_done                ; line is done
-  cmp #$09                       ; and we can skip 
-  beq hfe_db_done                ; to next line.
+hfe_dc_loop0:
+  lda (TEMP0),y                ; if \0 or tab,
+  beq   hfe_dc_done            ; line is done
+  cmp #$09                     ; and we can skip 
+  beq   hfe_dc_done            ; to next line.
   cmp #$1F
-  bcc hfe_db_spcsub              ; don't print non-printables
-  cmp #$7F                       ;..there SHOULDN'T be any
-  bcs hfe_db_spcsub              ; but who knows....
-  jsr WRITE_CHAR                 ; padding out line.
+  bcc   hfe_dc_spcsub          ; don't print non-printables
+  cmp #$7F                     ;..there SHOULDN'T be any
+  bcs   hfe_dc_spcsub          ; but who knows....
+hfe_dc_backwego:
+  jsr WRITE_CHAR               ; print char (or space)
   iny
-  bra hfe_db_loop0
-hfe_db_spcsub:
+  cpy HFECOLS
+  beq   hfe_dc_waydone
+  bra   hfe_dc_loop0
+hfe_dc_spcsub:                 ; substitute spc for non-printables
   lda #$20
-  jsr WRITE_CHAR
-  iny
-  bra hfe_db_loop0               ; substitute spc for non-printables
-hfe_db_done:
-  sty HFE_T1H                    ; swap around to calc extra spaces
+  bra   hfe_dc_backwego            
+hfe_dc_done:
+  sty HFE_T1H                  ; swap around to calc extra spaces
   lda HFECOLS
   sec
   sbc HFE_T1H
   tay
   lda #$20
-hfe_db_loop1:
+hfe_dc_loop1:
   jsr WRITE_CHAR                ; pad out rest of line
   dey
-  bne  hfe_db_loop1
-  lda #'|'
-  jsr WRITE_CHAR  
-  WCRLF_np                      ; CRLF w/o push/pull of A 
-
-;  ldy HFE_T1H               ; restore Y and return to calc offset to next line...
-;  jsr DUMPREG
+  bne  hfe_dc_loop1
+ hfe_dc_waydone:                ; return, next column or end
   rts
 
+;
 ;
 ;                 update a line on screen
 ;
-HFE_UPDATE:                
-  ldy #0
-  ldx #HFE_CV
-hfe_u_loop0:         ; count zeros/tabs up to current cursor pos
-  lda (HFE_BPTR),y
-  beq  HFEU_ZCNT
-  cmp #$09
-  beq  HFEU_ZCNT
-  iny
-  bra hfe_u_loop0
-HFEU_ZCNT:
-  iny
-  tya
-  clc
-  adc HFE_BPTR         ; update HFE_BPTR
-  bcc HFEU_SKIP
-  inc HFE_BPTR + 1
-HFEU_SKIP:
-  ldy #0
-  txa
-  beq HFEU_LFOUND
-  dex
-  bra hfe_u_loop0
-HFEU_LFOUND:
-  lda HFE_CH
-  sta HFE_T1           ; backup horizontal cursor pos
-  lda #0
-  sta HFE_CH          ; cuz we wanna draw from beginning of line
-  jsr hfe_place_cur   ; place the cursor
-  jsr hfe_draw_bline  ; and draw from the current HFE_PTR until line end
-  lda HFE_T2
-  sta HFE_BPTR
-  lda HFE_T2 + 1       ; restore HFE_PTR and HFE_CH
-  sta HFE_BPTR
-  lda HFE_T1
-  sta HFE_CH
-  rts
-
-hfe_place_cur:
-  lda HFE_CH
-  clc
-  adc #2
-  sta TEMP3
-  lda HFE_CV
-  clc
-  adc #4
-  sta TEMP4
-  jsr ANSISCR
-  rts
+;HFE_UPDATE:     ; obviated for now.  Look in version before 12/6/26 for full code             
+;
+;
+;hfe_place_cur:   ; obviated for now.  Look in version before 12/6/26 for full code
 ;
 ;   Forth heap subroutines  
 ;   
 FECPY:                    ; copy a z-termed string from an addr in TEMP1
     ldy #0
     bra FECPYLP
-FECPY_TOC:
-    ldy HFE_CH
-    lda TEMP1
+FECPY_TOC:                      ; TOC copies from wrong place if CH is not zero
+    ldy HFE_CH                  ;   FIX FIX FIX
+    lda TEMP1                   ; 12/7/26 
     sec
     sbc HFE_CH
     bcs  FECPYLP
@@ -384,7 +447,7 @@ FECPYLP:                         ; assumes zero term'd string
     tya
     inc
     inc                         
-    cmp HFECOLS                  ; max of 63 chars, rest trunc'd off
+    cmp HFECOLS                  ; max of HFECOLS chars, rest trunc'd off
     beq FEADDEND                 ; this will be fixed for something more flexible
     iny
     bra FECPYLP
@@ -399,35 +462,31 @@ FEADDEND:
 ;  
 ;    
 FELIN:           ; CALC ROW ADDRESS IN BUFFER, from TEMP2, ends up in TEMP2
+    phy
     stz TEMP2+1
     lda TEMP2
-    and #$0F                     ; max rows are 16, mask off anything else
+    beq   FELIN_END
+    ldy #5                   ; start with 32, single col will be 64
+    lda FEFLAG
+    and #$02
+    bne   FELIN_TWOCOL
+    iny
+FELIN_TWOCOL:
     clc
-    rol
-    rol
-    rol                          ; multiply times 64                
-    rol
-    bcc  M40SK0
+FELIN_SHIFLOOP:
+    rol TEMP2
     rol TEMP2+1
-M40SK0:
-    rol
-    bcc  M40SK1
-    rol TEMP2+1
-M40SK1:
-    rol
-    bcc  M40SK2
-    rol  TEMP2+1
-M40SK2:
+    dey
+    bne  FELIN_SHIFLOOP
+FELIN_END:
+    lda TEMP2
     clc
     adc HFEBUF
-    bcc  FEADDSK3
-    inc TEMP2+1
-FEADDSK3:    
-    sta TEMP2    
-    lda HFEBUF+1
-    clc
-    adc TEMP2+1                  ; dest address in TEMP2
+    sta TEMP2
+    lda TEMP2+1
+    adc HFEBUF+1
     sta TEMP2+1
+    ply
     rts
     
 ;

@@ -926,9 +926,6 @@ fa_ZP_WM_XAM:
 fa_DFLAG:
   .byte "zDFLG"
   .byte 0, <DFLAG
-fa_TEMPD:
-  .byte "TEMPD"
-  .byte 0, <TEMPD
 fa_TEMPC:
   .byte "TEMPC"
   .byte 0, <TEMPC

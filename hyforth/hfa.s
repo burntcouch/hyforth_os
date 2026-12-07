@@ -39,7 +39,7 @@ FA_DATA_END:
 ;      and create a 'symbol table' with sequential record of offsets and use.
 ;
 ;          {_su+    - add a symbol to user table
-'          {_sylk&  - lookup address of a symbol in user or system table
+;          {_sylk&  - lookup address of a symbol in user or system table
 ;
 ;   3) calculate branches and <>+ modifiers, then substitue ref'd and calculated values into
 ;      program.
