@@ -87,7 +87,88 @@ hfe_dc_loop1:
  hfe_dc_waydone:
   rts
 
+;
+;
 
+CLR_SCREENBUF:
+;               clear screen buffer: 1024 bytes  (1 x 64 x 16 or 2 x 32 x 16 or 3 x 21 x 16 or 4 x 16 x 16)
+;
+    lda #4    ; for 4 x 256 bytes
+    sta TEMP5                  
+    lda #<SCRBUF
+    sta TEMP0
+    lda #>SCRBUF
+    sta TEMP0 + 1    
+clrscrbuf0:
+    lda #$20
+    ldy #0
+clrscrbuf1:
+    sta (TEMP0),y
+    iny
+	bne clrscrbuf1        
+    inc TEMP0+1
+    dec TEMP5
+    bne clrscrbuf0
+    rts
+;
+;
+;
+def_word "fedit", "fedit", 0
+    jsr spull_0
+    lda HFEBUF
+    sta HFE_BPTR
+    lda HFEBUF+1
+    sta HFE_BPTR+1
+    lda HFEROWS
+    sta TEMP5
+FEDIT_LP2:
+    ldy #$FF
+FEDIT_LP0:
+    iny
+    cpy HFECOLS
+    beq FEDIT_EOL
+    ;
+    lda (TEMP1),y
+    beq  FEDIT_CLDONE
+    cmp #9
+    beq  FEDIT_CLDONE
+    ;
+    sta (HFE_BPTR),y
+    bra FEDIT_LP0
+FEDIT_CLDONE:
+    phy
+    lda #$20
+    sta (HFE_BPTR),y           ; print spc instead of \0
+FEDIT_LP1:
+    iny
+    cpy HFECOLS                ; instead of hardcoded to #$40
+    beq FEDIT_EOL               ; 12/6/26
+    sta (HFE_BPTR),y
+    bra FEDIT_LP1
+FEDIT_EOL:
+    lda #0
+    dey
+    sta (HFE_BPTR),y    
+    lda HFE_BPTR
+    clc
+    adc HFECOLS
+    bcc FEDIT_SK0
+    inc HFE_BPTR+1
+FEDIT_SK0:
+    sta HFE_BPTR
+    pla              ; from backed up Y
+    inc
+    clc
+    adc TEMP1
+    bcc FEDIT_SK1
+    inc TEMP1+1
+FEDIT_SK1:
+    sta TEMP1
+    dec TEMP5
+    bne FEDIT_LP2
+;
+    jmp next
+;
 
 
 
