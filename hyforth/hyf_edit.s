@@ -427,6 +427,7 @@ hfe_dc_loop1:
 ;
 ;
 ;hfe_place_cur:   ; obviated for now.  Look in version before 12/6/26 for full code
+;---------------------------------------------------
 ;
 ;   Forth heap subroutines  
 ;   
@@ -441,6 +442,8 @@ FECPY_TOC:                      ; TOC copies from wrong place if CH is not zero
     bcs  FECPYLP
     dec TEMP1+1
 FECPYLP:                         ; assumes zero term'd string
+    jsr DUMPREG
+    
     lda (TEMP1),y
     sta (TEMP2),y
     beq FEADDEND
@@ -456,7 +459,7 @@ FEADDEND:
     lda #0
     sta (TEMP2),y                ; write zero at end of line
     dey
-    sty TEMP1
+    sty TEMP1                   ; this is the ending column position, not the length
     stz TEMP1+1
     rts 
 ;  

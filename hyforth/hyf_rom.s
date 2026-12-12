@@ -20,8 +20,6 @@ CTRSTART:
 ;                     mainoff      endsoff       ramstart
 ;
     WCRLF_np
-;    lda #1
-;    sta supprint               ; supress printing of progress
     lda #>COPYMAIN
     sta ZP_TEMP_VEC+1
     jsr WRITE_BYTE
@@ -30,18 +28,18 @@ CTRSTART:
     jsr WRITE_BYTE
     lda #'+'
     jsr WRITE_CHAR
-    lda #<COPYENDS
-    sta ZP_TEMP_VEC2
-    jsr WRITE_BYTE
     lda #>COPYENDS
     sta ZP_TEMP_VEC2+1
+    jsr WRITE_BYTE
+    lda #<COPYENDS
+    sta ZP_TEMP_VEC2
     jsr WRITE_BYTE
     ;
     lda #>RAMST
     sta ZP_TEMP_VEC3+1
     lda #<RAMST
     sta ZP_TEMP_VEC3
-    jsr MEMCPY
+    jsr   MEMCPY
     lda #$20
     jsr WRITE_CHAR
     lda #'f'

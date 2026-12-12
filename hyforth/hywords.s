@@ -685,25 +685,23 @@ def_word "memwn@", "memwnget", 0
     jsr spull    ; get # WORDS
     jsr spull_1  ; get ptr addr
     jsr MEMLEN   ; returns TEMP3 w/maddr, length in TEMP1
-    lda TEMP4
+    lda TEMP4    
     asl a
-    sta TEMP4
+    sta TEMP4    ; now we know the bytes
     cmp TEMP1
     bcs DSGETNSK
     sta TEMP1
 DSGETNSK:
     lda TEMP1
-    cmp #$78
+    cmp #$78      ; this is max size of stack I think.
     bcc DSGETNSK2
     jmp DSGETERR
-DSGETNSK2:
-    clc
-    adc #3
-    sta TEMP1
-    ldy #3
-    jmp DSGLOOP
+DSGETNSK2:         ; do rest with below
+    jmp DSGENTRY
 ;
 ; ( addr -- w w ... w )  push words from memory to stack
+;     # of words dictated by size of memory allocated by malloc
+;     during earlier call.
 ;
 def_word "memw@", "memwget", 0
     jsr spull_1    ; get addr on memstack
@@ -714,6 +712,7 @@ def_word "memw@", "memwget", 0
     lda TEMP1+1
     bne DSGETERR    ; too much data, can't push this on
     lda TEMP1
+DSGENTRY:
     clc
     adc #3
     sta TEMP1
@@ -737,7 +736,37 @@ DSGETERR:
     sta ERRFLAG
     jmp errrtn
 ;
-; ( w w w..len addr -- addr)    stores len BYTES (words * 2) from stack
+; ( addr -- w w ... w )  read words from memory in reverse order,
+;     push them on to stack.  Length dictated by allocated memory.
+;   
+def_word "rmemw@", "revmemget", 0
+    jsr spull_1    ; get addr on memstack, into TEMP2
+    jsr MEMLEN     ; maddr in TEMP3, length in TEMP1
+    lda TEMP1
+    cmp #$78
+    bcs DSGETERR
+    lda TEMP1+1     ; if this isn't zero, too much data
+    bne DSGETERR
+    lda TEMP1
+    clc              ; advance over header
+    adc #2           ; want this to be one byte short I think.
+    tay              ; count down with y
+RMEMWG_LP:
+    jsr DUMPREG
+
+    lda (TEMP3),y
+    sta TEMP1+1
+    dey
+    lda (TEMP3),y
+    sta TEMP1
+    phy
+    jsr spush_0
+    ply
+    dey
+    bne   RMEMWG_LP
+    jmp  next
+;
+; ( w w w..addr -- addr)    stores len BYTES (words * 2) from stack to memory
 ;
 def_word "wmemn!", "wmemstn", 0
     jsr HSSETUP
@@ -767,7 +796,7 @@ DW_FWDEND:
     rts
 ;
 ;
-; ( 0c 0c 0c...len addr -- addr)    stores len chars from stack
+; ( 0c 0c 0c...addr -- addr)    stores len chars from stack
 ;
 def_word "cmemn!", "cmemstn", 0
     jsr HSSETUP
@@ -793,7 +822,7 @@ HSRLOOP:
 HS_FWDEND:
     rts
 ;
-; ( 0c 0c 0c...len addr -- addr)  stores len chars from stack, reverse order
+; ( 0c 0c 0c...addr -- addr)  stores len chars from stack, reverse order
 ;
 def_word "rcmemn!", "rcmemstn", 0
     jsr HSSETUP
@@ -1068,15 +1097,170 @@ BINAMPD_NONE:
     sty TEMP1     
     rts
 ;
-;----------- needed string words, using PAD addresses with result back into PAD ----------------
+;----------- string words, with result back into PAD ----------------
+; szlen, sztrim, sz+, szmid, szleft, szright, szlen
 ;
-;  szlt / szrt (left/right) just special cases of szmid
+def_word "szlen", "szlen", 0
+    jsr spull_1
+    jsr   SZLEN
+    lda TEMP6
+    sta TEMP3
+    stz TEMP3+1
+    jsr spush_2
+    jmp next
+    
+SZLEN:            ; assumes string in TEMP2
+    ldy #$FF
+SZLEN_LP:           ; find the end
+    iny
+    lda (TEMP2),y
+    bne   SZLEN_LP
+    sty TEMP6
+    rts
+
+; ( addr -- paddr )  TRIM
+def_word "sztrim", "sztrim", 0                       ; trim leading and following spaces off string
+    jsr spull_1      ; addr of string
+    ldy #0
+TRIM_LP0:           ; skip over spaces
+    lda (TEMP2),y
+    iny
+    cmp #$20
+    beq   TRIM_LP0
+    sty TEMP1
+    dec TEMP1       ; 'start'
+TRIM_LP1:
+    lda (TEMP2),y
+    iny
+    cmp #0         ; test
+    bne   TRIM_LP1  ;  and then the end
+    dey
+TRIM_LP2:
+    dey       ; now back up
+    lda (TEMP2),y
+    cmp #$20
+    beq TRIM_LP2   ; find first non-space
+    tya
+    inc a
+    inc a
+    sta TEMP5
+    clc
+    sbc TEMP1
+    sta TEMP5
+  ; assumes addr in TEMP2, start in TEMP1, len in TEMP5    
+    jmp   SZMID
 ;
-;def_word "szmid", "szmid", 0                       ; note, this needs to work with 'sn's as well
-;def_word "sz+", "concatz", 0                       ; and these two may be able to share most code
-;def_word "sn+", "concatn", 0
-;def_word "szrev", "szrev", 0
+; ( addr2 addr1 -- paddr[addr2+addr1] )   CONCAT
 ;
+def_word "sz+", "concatz", 0       
+    jsr spull_0    ; addr1
+    jsr spull_1    ; addr2
+    ldy #$FF
+SZPL_LP02: 
+    iny
+    lda (TEMP2),y
+    bne   SZPL_LP02  ;  find end of addr2
+    sty TEMP5
+    ldy #$FF    
+SZPL_LP01:
+    iny
+    lda (TEMP1),y
+    bne   SZPL_LP01  ;  find end of addr1
+    tya
+    clc
+    adc TEMP5        ; and total length
+    sta TEMP5
+    jsr   NEWPBLANK  ; copy address in PADPTR and
+                     ;   TEMP4 pointing at old start
+    ldy #0      ; returns updated PADPTR, should be pointing at correct spot
+SZPL_LP12:
+    lda (TEMP2),y
+    sta (PADPTR),y
+    iny
+    cmp #0
+    bne  SZPL_LP12
+SZPL_SK0:
+    dey     ; may need another dey but we will see
+    tya
+    ldx #PADPTR
+    jsr addwx       ; increment PADPTR by a
+    ldy #0
+SZPL_LP11:
+    lda (TEMP1),y
+    sta (PADPTR),y   ; includes final zero?
+    beq   SZPL_FIN  
+    iny
+    bra   SZPL_LP11
+SZPL_FIN:   
+    iny 
+    tya
+    ldx #PADPTR
+    jsr addwx       ; increment PADPTR by a
+    jmp  NEWPAD_FIN
+;         
+; ( start len addr -- paddr )  MID$
+def_word "szmid", "szmid", 0
+    jsr spull_1    ; addr   -  must do bounds checking
+    jsr SZLEN      ; len of TEMP2 str in TEMP6
+    jsr spull_0    ; to make sure len and start are not out of bounds
+    lda TEMP1
+    sta TEMP5      ; len
+    jsr spull_0
+    lda TEMP5
+    clc
+    adc TEMP1
+    ;
+    sec            ; bounds check
+    sbc TEMP6
+    bcs   SZERR
+    ;
+SZMID:             ; assumes addr in TEMP2, start in TEMP1, len in TEMP5
+    lda TEMP1      ; start
+    ldx #TEMP2
+    jsr addwx
+    jmp   NEWPADN
+;         
+; ( len addr -- paddr )  LEFT$
+def_word "szleft", "szleft", 0
+    jsr spull_1    ; addr   -  must do bounds checking
+    jsr SZLEN      ; len of TEMP2 str in TEMP6
+    jsr spull_0    ; to make sure len not out of bounds
+    lda TEMP1
+    sta TEMP5       ; len
+    ;
+    sec            ; bounds check
+    sbc TEMP6
+    bcs   SZERR
+    ;
+    jmp   NEWPADN
+; 
+; ( len addr -- paddr )  RIGHT$
+def_word "szright", "szright", 0
+    jsr spull_1    ; addr   -  must do bounds checking
+    jsr SZLEN      ; len of TEMP2 str in TEMP6
+    jsr spull_0    ; to make sure len and start are not out of bounds
+    lda TEMP1
+    sta TEMP5       ; len
+    ;
+    sec            ; bounds check
+    sbc TEMP6
+    bcs   SZERR
+    ;
+    ldy #$FF
+SZRT_LP0:
+    iny
+    lda (TEMP2),y
+    bne   SZRT_LP0  ;  and then the end
+    tya
+    sec
+    sbc TEMP5
+    ldx #TEMP2
+    jsr addwx
+    jmp   NEWPADN   
+;
+;                   ; go HERE if bounds check doesn't pass
+SZERR:
+    jmp next
 ;
 ;----------------------------------------------------------------------------
 ;    hfa.s has HyForth assembler words now
@@ -1096,8 +1280,17 @@ def_word "fed\", "fedtog", 0          ; toggles editor display on/off
 def_word "fea\", "featog", 0         ; toggle between single and double column mode
     lda FEFLAG                       ; FEFLAG will also be general
     eor #$02                         ; toggle bit 1
+ ; ...or for four colums
+ ;  cmp #6
+ ;  beq featog_skip
+ ;  clc
+ ;  adc #2
+ ;  bra fea_end
+ ;  and #$F9             ; complement of $06
+ fea_end:
     sta FEFLAG
     jsr HFE_SCRINIT                  ; reset rows/colums
+                       ; SCRINIT should eventuall recopy / trunc all existing row data also
     jmp next                    
 
 def_word "febuf", "febuf", 0
@@ -1113,7 +1306,7 @@ def_word "febuf", "febuf", 0
 FEBUF_RESET:    
     ldy #<SCRBUF                ; initialize screen pointer
     sty HFEBUF                  ; HFE_BPTR is set up when 
-    ldy #>SCRBUF                ;   HFE_COLD is called.
+    ldy #>SCRBUF                ;   HFE_SCRINIT is called.
     sty HFEBUF+1                
 FEBUF_END:
     jmp next
@@ -1121,7 +1314,7 @@ FEBUF_END:
 ;   copy data into current SCRBUF 
 ;   
 def_word "fedit", "fedit", 0
-    jsr spull_0
+    jsr spull_0               ; addr of data to import
     lda HFEBUF
     sta HFE_BPTR
     lda HFEBUF+1

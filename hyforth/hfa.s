@@ -187,34 +187,34 @@ FA_DATA_END:
 ;---------------------
 ;   '.' DIRECTIVES
 ;
-;  .byte v0 v1 .. vx   - a list of byte values in hex, seperated by spaces
-;  .res num          - up to 16 bit # reserving space (not cleared)
-;  .org HILO         - 16 bit hex address
-;  .end              - end of program
+;  .b v0 v1 .. vx   - a list of byte values in hex, seperated by spaces
+;  .r num          - up to 16 bit # reserving space (not cleared)
+;  .o HILO         - 16 bit hex address
+;  .e              - end of program
 ;
 ; -----------------------------------------------------------
 ;
 ;    FULL PROGRAM EXAMPLE
 ;
 ;
-;    .org $9100            (optional, overrides {org})
+;    .o 9100            (optional, overrides {org})
 ;        ( comments and blank lines ignored )
 ;
-;    JMP :START            ( jump to START )
+;      JMP :START            ( jump to START )
 ;    :STR01
-;    .byte 41 42 43 44 00    (ABCD, zero term'd)
+;    .b 41 42 43 44 0D 0A 00   (ABCD, zero term'd)
 ;    :START
-;    LDAn <:STR01             ( top byte of address) 
-;    STAz :TEMP1               ( TEMP1 in Forth )
-;    LDAn >:STR01             ( bottom byte)
-;    STAz +TEMP1              ( TEMP1+1 in Forth )
-;    LDYn 00
+;      LDAn <:STR01             ( top byte of address) 
+;      STAz :TEMP1               ( TEMP1 in Forth )
+;      LDAn >:STR01             ( bottom byte)
+;      STAz +TEMP1              ( TEMP1+1 in Forth )
+;      LDYn 00
 ;    :LOOP2                   ( top of loop )
-;    LDAiy F0
-;    JSR :WRCHR               ( print character )
-;    BNE :LOOP2               ( branch to top of loop )
-;    RTS
-;    .end
+;      LDAiy F0
+;      JSR :WRCHR               ( print character )
+;      BNE :LOOP2               ( branch to top of loop )
+;      RTS
+;    .e
 ;
 ; ----------------------------
 ;   So...in HyForth itself you'd do something like this after startup:

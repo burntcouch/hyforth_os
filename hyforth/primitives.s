@@ -479,13 +479,12 @@ NEWPADLP0:
     tya                      
     ldy #2
     sta (TEMP4),y              ; store length
-    tay
     clc
     adc PADPTR                   ; advance PTR to start of next entry
     sta PADPTR
-    bcc NEWPADSK0
+    bcc   NEWPAD_FIN
     inc PADPTR+1
-NEWPADSK0:
+NEWPAD_FIN:
     ldy #0
     lda TEMP4
     sta (PADPTR),y               ; write previous entry address
@@ -493,10 +492,63 @@ NEWPADSK0:
     lda TEMP4+1
     sta (PADPTR),y
     ldy #TEMP4
-    jsr spush_0                   ; push address of item on stack
+    jsr spush                   ; push address of item on stack
+    jmp next
+;
+;   NEW PAD entry with defined length
+;
+NEWPADN:                   ; addr of string in TEMP2, len in TEMP5
+    lda PADPTR
+    sta TEMP4
+    lda PADPTR+1           ; backup PADPTR to TEMP4
+    sta TEMP4+1
+    ldx #PADPTR
+    lda #2
+    jsr addwx
+    ldy #0
+    lda TEMP5                  ; add one for zero at end
+    inc
+    sta (PADPTR),y             ; store length
+    ldy #0
+    inc PADPTR
+    bne   NEWPADN_LP0
+    inc PADPTR+1
+NEWPADN_LP0:
+    lda (TEMP2),y
+    sta (PADPTR),y
+    iny
+    cpy TEMP5
+    bne   NEWPADN_LP0                ; copy string
+    lda #0
+    sta (PADPTR),y           ; write the zero on end
+    ; think we need to move PADPTR again...
+    tya
+    inc
+    ldx #PADPTR
+    jsr addwx
+    jmp   NEWPAD_FIN               ; finish up
+;
+;    new BLANK entry of defined length, returning to called function 
+;
+NEWPBLANK:              ; create new entry.  TEMP5 is length
+    lda PADPTR
+    sta TEMP4
+    lda PADPTR+1                   ; backup PADPTR to TEMP4
+    sta TEMP4+1
+    ldx #PADPTR
+    lda #2
+    jsr addwx
+    ldy #0
+    inc TEMP5                  ; add one for zero at end
+    lda TEMP5
+    sta (PADPTR),y             ; store length
+    inc PADPTR
+    bne   NEWPBSK
+    inc PADPTR+1            ; return with PADPTR at start of blank string
+NEWPBSK:
     rts
-;
-;
+    
+
 ;
 ;---------------------------------------------------------------------
 ;                     ' extensions ' in original AGSB

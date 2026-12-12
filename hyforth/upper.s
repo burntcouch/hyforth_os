@@ -4,7 +4,7 @@
 ;
 HYWELCOME:
     .byte $0D, $0A
-    .byte "HyForth 0.95.04 12-04-2026"
+    .byte "HyForth 0.95.12 12-12-2026"
     .byte $0D, $0A, 0
 ;
 ;---------------------------------------------------------------------
@@ -39,16 +39,13 @@ ERREND:
 ;
 ;           CODE called by engine AND heap
 ;
-;------- used by 'exit'
-;------------------------NOTE:  this is ALL of 'exit' but the screaming.
-;----------------- For modularity purposes this is the only sensible place for it.
+;  'EXIT' - ALL words end up here;  absolutely critical code.
+; 
 ;
 EXIT:
 unnest:                             ; EXIT - done with previous word, on to next whether compiled or primitive
-
     ldy #INSTPTR
     jsr rpull                       ; IP = [RTPTR], RTPTR += 2
-
 next:                               ;    go on to next word; IP is pointing at next entry in CFA of word
                                     ; or first entry in CFA of next word.
                                     ;
@@ -62,7 +59,7 @@ pick:                               ;        'THE SWITCHER' - COMPILED OR PRIMIT
                                     ; 
 .ifdef DEBUG                        ;  DEBUG, main information point
     lda DFLAG                       ;
-    bne PRINTWSKIP                  ; print W and [W] etc if DEBUG
+    bne   PRINTWSKIP                ; print W and [W] etc if DEBUG
     WSEQ_raw WDISP                  ; should also be printing INSTPTR
     lda WORKREG+1                   ;
     jsr WRITE_BYTE
@@ -77,12 +74,18 @@ PRINTWSKIP:
 ;
 ; .. use old-fashioned way AND new tricks
 ;  ( otherwise known as THE SWITCH )
+;  after LOTS of messing around, this is by far the fastest way to do this.
 ;
     lda WORKREG + 1                 ; compare pages (MSBs)
     cmp #>ends + 1                  ;  !! Compiled must be higher in memory than hardcoded !! (see below)
     bmi jump                        ; jump over nest if native code
-    ldy #1                          ; ldy #0 if check extra byte ($89 or $24 for various 'bit' variants)
-    lda (WORKREG),y
+    ldy #1                          ;  !! ldy #0 if check extra byte ($89 or $24 for various 'bit' variants)
+                                    ;      ALL 'bload' words start with $89 $00 or $24 $00.
+    lda (WORKREG),y                 ;   NOTE:  this works because second byte of CFA will never be zero for
+                                    ;    compiled words; for those the CFA is a list of entry addresses
+                                    ;    for each component word.  The second byte of the CFA is the MSB
+                                    ;    of the first entry, and there are NO zero page words, so....
+                                    ;
     beq jump                        ; yep, jump to native execution
 
 nest:                               ; ENTER in classic Forth lingo   ( COMPILED )
@@ -94,7 +97,7 @@ nest:                               ; ENTER in classic Forth lingo   ( COMPILED 
     sta INSTPTR + 1
     jmp next                        ; next
 
-jump:                               ; EXECUTE                      ( PRIMITIVE )
+jump:                               ; EXECUTE                      ( PRIMITIVE or 'hardcoded')
     jmp (WORKREG)                   ; start running code at next word
                                     ;  JUMP [W]
 ;
@@ -116,8 +119,8 @@ jump:                               ; EXECUTE                      ( PRIMITIVE )
 ;  uses TEMP1, TEMP2, TEMP3 (MALLOC only?), TEMP4, TEMP5, TEMP6, x, y
 ;    TEMP1 starts as length, then as dest address (pushed on stack to end)
 ;    TEMP2 as record type, then as modified dest address during copy
-;    TEMP3 stomped by MALLOC ('Q'), not affect by 'q' option
-;    TEMP4 counts esc chars, 4+1 flag for PAD vs memory dest
+;    TEMP3 stomped by MALLOC ('Q'), not affected by 'q' option
+;    TEMP4 counts esc chars, TEMP4+1 flag for PAD vs memory dest
 ;    TEMP5 and TEMP6 are bookends of NXTTOK offset
 ;    y used as index throughout in various read/cpy operations
 ;    x at end to copy back so parser knows how many chars to blank out if all goes well
@@ -164,7 +167,6 @@ TXCPYSK:
 TXDECT2SK:
     rts
 ;
-;  end of TXG2  (new text capture)
 ;
 ;-------------- TXG3 -  new version of TEXTGET
 ;
@@ -258,7 +260,6 @@ TX3SK_Q:
     cmp #'Q'                        ; text will got to memory
     bne TX3NOGOOD
 TX3SK_q:
-;    and #$40                        ; mask off q vs Q bits
     sta TEMP4+1                     ; store q or Q
     iny
     lda (NXTTOK),y
@@ -320,7 +321,7 @@ TX3CPYLOOP:
     lda (NXTTOK),y
     cmp #'\'
     bne  TX3CPY0
-    jsr TXCPYESC                   ; handle escaped chars (translate using table below)
+    jsr TXCPYESC                   ; handle escaped chars (translate using TXHEXTBL above)
 TX3CPY0:
     sta (TEMP2),y
     iny
@@ -383,7 +384,7 @@ DIG_SNG:
   .ifdef SINGLE
     cpx #1                          ; skip single digit, handle hard-wired or...
     bne DIGCONV_LOOP                ; only one digit left, we can handle that elsewhere
-    jmp DIGCONV_ERR                 ; not really an error, just return and let 'find' to it
+    jmp DIGCONV_ERR                 ; not really an error, just return and let 'find' do it
   .endif
 DIGCONV_LOOP:
     lda (NXTTOK),y 
@@ -473,13 +474,14 @@ DIGCONV_ERR:
     rts
 
 ;--------------------------
-GETDIG:                             ; y is index to next char in NXTTOK
-;    lda (NXTTOK),y                 ; move to calling code instead, pass in A
+GETDIG:                            ; y is index to next char in NXTTOK
+                                   ;      potential digit passed in  A
     sec
     sbc #'0'
     bcc GETDIG_ERR
     cmp #10
     bcc GETDIG_RTN
+    and #$DF                        ; lower to upper case ?
     sbc #7
     cmp #10
     bcc GETDIG_ERR
@@ -629,7 +631,7 @@ DOCTRLS:
     inc a
     sta HFE_CV
 DOCTRLSSK0:    
-    jmp CTRLKILLLINE          ; kill line instead?
+    jmp CTRLKILLLINE          ; kill line, new prompt
 
 JMPCTRLV:
     jmp DOCTRLV
@@ -646,12 +648,12 @@ DOCTRLC:
 
 DOCTRLX:
     jsr TIB2PAD                   ; backs up Y to TEMP5, too.
-CTRLKILLLINE:                     ; both ctrl-s and -x kill the line
+CTRLKILLLINE:                     ; both ctrl-s and -x kill the line, new prompt
     WCRLF
-    pla            ; pull pushed A
-    pla            ; pull jsr
-    pla            ; pull jsr
-    jmp quit                          ; yep, this works
+    pla                          ; pull pushed A, won't return regular way
+    pla                          ; pull jsr
+    pla                          ; pull jsr
+    jmp quit                     ; yep, this works
 
 ;
 ;  copy TIB to PAD

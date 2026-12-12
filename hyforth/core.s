@@ -90,8 +90,8 @@ def_word "fb!", "fbitset", 0
 def_word "f@", "flagget", 0
     lda FLAGS
     sta TEMP1
-    stz TEMP1+1
-    jmp this
+;   stz TEMP1+1
+    jmp keepz
 ;
 def_word "?f", "whatsf", 0
     stz TEMP2
@@ -120,8 +120,8 @@ WHATSCLR:
 def_word "del@", "delimget", 0
     lda #DELIM
     sta TEMP1
-    stz TEMP1+1
-    jmp this
+;   stz TEMP1+1
+    jmp keepz
 ;
 def_word "del!", "delimst", 0
     jsr spull_0
@@ -154,15 +154,11 @@ fetchw:
     ldy #TEMP2
     jsr copyfrom            ; copies data from [TEMP1] => TEMP2
 ;---------------------------------------------------------------------
-;            NEXT entry point for many AGSB primitives, and
-;            almost all other hard-coded words.
+;       'keeps' and 'this' are exit points to 'next' for many AGSB primitives, and
+;       many of my (PGS) hard-coded words as well.
 ;---------------------------------------------------------------------
                             ; in fall through, this copies TEMP2 (in y) to TEMP1,
                             ; overwriting the address that was pulled from the stack.
-                            ;
-                            ; in theory, one could load y with any TEMPx and
-                            ; call jump to 'copys' to finish off to 'next'.
-                            ; in PRACTICE, AGSB didn't reuse this much.
                             ;
 copys:                      ; copy from cell at y (zp) to TEMP1
     lda 0, y
@@ -181,6 +177,10 @@ keeps:                      ; saves bytes since have to get here anyway
 this:                       ; same as above
     jsr spush_0             ; then push back on stack
     jmp next
+    
+keepz:                      ; addition by PGS.  I do THIS a lot.
+    stz TEMP1+1
+    jmp this
 ;
 ;-----------------------IMMEDIATE, '[', ']', ','-----------------------
 def_word "I", "Imm", 0
@@ -277,7 +277,7 @@ COMCOPY:
     bne COMPLOOP
 COMPEND:
     tya                          ; and update NEXTHEAP  :  'here' incremented by length
-    ldx #(NEXTHEAP)
+    ldx #NEXTHEAP
     jsr addwx                   ; 'here' now at CFA
 
 ;~~~~~~~~ all done....
@@ -497,8 +497,8 @@ COM_TOKLOOP:
     bne COM_TOKLOOP
     jmp next
 ;
-;
-def_word "x2bin", "x2bin", 0
+;  convert ascii digit (0-9A-F) to hex $0000-$000F
+def_word "ax2hx", "ax2hx", 0
     jsr spull_0
     lda TEMP1
     sec
@@ -514,8 +514,7 @@ X2BIN_ERR:
     lda #$FF
 X2BIN_DONE:
     sta TEMP1
-    stz TEMP1+1
-    jmp this
+    jmp keepz               ; zero in TEMP1+1, push
 
 ;
 ; ( -- u) push following character in input buffer to stack
@@ -617,8 +616,8 @@ ONEHEX:
     lda #1
 DOWITHONE:
     sta TEMP1
-    stz TEMP1+1
-    jmp this
+;    stz TEMP1+1
+    jmp keepz
 
 ; ( -- n ) numeral 2
 def_word "$2", "twohex", 0
@@ -697,8 +696,8 @@ def_word "$0", "zerohex", 0
 def_word "0", "zero", 0
 DOITZERO:
     stz TEMP1
-    stz TEMP1+1
-    jmp this
+;    stz TEMP1+1
+    jmp keepz
 
 ; ( -- n ) numeral -2
 def_word "-2", "negtwo", 0
@@ -876,8 +875,8 @@ PUSHTRUE:
 def_word "FALSE", "isfalse", 0
 PUSHFALSE:
     stz TEMP1
-    stz TEMP1+1
-    jmp this  
+;    stz TEMP1+1
+    jmp keepz  
 ;
 ;---------------------------------------------------------------------------
 ;      FORTH INTERNALS
@@ -886,8 +885,8 @@ def_word ">in", "inptr", 0                  ; CURBUF - pointer into INBUF (TIB)
     lda #CURBUF
 REGIN:
     sta TEMP1
-    stz TEMP1+1
-    jmp this
+;    stz TEMP1+1
+    jmp keepz
 ;
 def_word "last", "last", 0                   ; LASTHEAP addr onto stack
     lda #LASTHEAP
@@ -969,8 +968,8 @@ def_word "c@", "c_from", 0
     ldy #0
     lda (TEMP2),y
     sta TEMP1
-    stz TEMP1+1
-    jmp this
+;  stz TEMP1+1
+    jmp keepz
 ;
 ; (0b a -- )  0b -> [a]  --- store a byte
 def_word "c!", "c_to", 0
@@ -985,15 +984,15 @@ def_word "c!", "c_to", 0
 def_word "cells", "cells", 0
     lda #2
     sta TEMP1
-    stz TEMP1+1
-    jmp this
+;   stz TEMP1+1
+    jmp keepz
 
 ; ( -- 32)   - : bl lit [ 1 2* 2* 2* 2* 2* , ] ;
 def_word "spc", "spc", 0
     lda #$20
     sta TEMP1
-    stz TEMP1+1
-    jmp this
+;   stz TEMP1+1
+    jmp keepz
 ;
 ;----------------------------------------------
 ; (? -- ?)      -  LIT -
@@ -1245,6 +1244,69 @@ NAMELOOP:              ; name
     lda #$20
     jsr WRITE_CHAR
     rts
+    
+;----------------------------------------------------------------------
+; ( -- )  'forget' last defined word and related
+def_word "forget", "forget", 0
+;
+;   NEXTHEAP = LASTHEAP + 2
+;   LASTHEAP = (LASTHEAP)
+;
+    jsr FORGET 
+    jmp next
+
+FORGET:
+    lda LASTHEAP+1
+    sta NEXTHEAP+1
+    sta TEMP2+1
+    lda LASTHEAP
+    sta NEXTHEAP
+    sta TEMP2
+    ldy #NEXTHEAP
+    lda #2
+    jsr addwx             ; increment NEXT by 2
+    
+    ldy #0                 ; get what TEMP2 is pointing at, duh?
+    lda (TEMP2),y
+    sta LASTHEAP
+    iny
+    lda (TEMP2),y
+    sta LASTHEAP+1
+    rts
+;
+;
+; ( addr -- )  'forgto' - forget to heap addr  (look at words list or use 'w& <word>')
+;        NOTE:  this is an inherently destructive function regardless
+;       of any side effects, so user WARNING:
+;
+;         ABSOLUTELY trashes the DS stack for some reason (12/8)
+;         so for now, buyer beware:  stack is cleared on exit, to minimize damage.
+;
+;         Use the ( n -- addr) dsback (push n DS words to memory from stack) and 
+;            ( addr -- <words>) dsrstr (push words onto stack) to backup and retrieve
+;            the stack.  This uses malloc to allocate memory for the backup, and you 
+;            can use mp- to deallocate after the restore if desired.
+;
+def_word "forgto", "forgto", 0
+    jsr spull_0                ; address of word in TEMP1
+FORG2LOOP:
+    lda LASTHEAP+1
+    sec
+    sbc TEMP1+1
+    bmi   FORG2END
+    bne   FORG2SKIP
+    lda LASTHEAP
+    sec
+    sbc TEMP1
+    bmi   FORG2END
+FORG2SKIP:
+    jsr FORGET
+    bra   FORG2LOOP
+FORG2END:
+    ldy #<DSEND
+    sty DSPTR       ; BANDAID  just clear DS stack on exit
+    clc              ; clean return
+    jmp next
     
 ;----------------------------------------------------------------------
 ; ( saddr -- waddr ) find a word by matching to string
