@@ -97,6 +97,10 @@ f_extra:
 .byte 0
 .byte ": feget 0 swap felin pad! ; "
 .byte 0
+.byte ": dsback 2* 0 malloc wmemn! ; "
+.byte 0
+.byte ": dsrstr rmemw@ drop ; "
+.byte 0
 .byte "cr q^Free Memory: ^ pad@ @ .psz free hx2d pad@ @ .psz xS xpad"
 .byte 0, 0
 f_extra_end:

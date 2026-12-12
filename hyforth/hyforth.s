@@ -1034,8 +1034,8 @@ COPYSTART := $A100              ; marks beginning of copy in ROM space
 ;-----------------------------------------------------------------------
 .segment "FORTH_CODE"             ; at $0A00 now
 RAMSTART:
-    jmp forth_main             ; MAIN program start
-    jmp reset
+    jmp forth_main             ; MAIN program start in ROM, $EC00 as of 12/10/26
+    jmp F_warm                 ; or 'reset', the warm start point at $EC5A
 ;-----------------------------------------------------------------------
 ;  'volatile data'...ie non-ZP, non-ROM data and code. The 'underheap'
 ;-----------------------------------------------------------------------       
@@ -1044,13 +1044,17 @@ RAMSTART:
 ;
 HFE_RSV:
 HFECOLS:        ; offsets to data in RAM
-    .byte $40    ; 64 columns w/ $00 or $09 in rightmost
+    .byte $40    ; 64 columns default; 32, 21, 16 as alternates
 HFETSIZE:
 HFEROWS:
-    .byte $10    ; 16 rows - also use as length limit for title text
+    .byte $10    ; 16, 32, 48, or 64 rows
 HFEBUF:
     .res 2       ; addr to buffer
-    .res 6
+HFEPREV:           ; address of previous buffer, defualts to $0000
+    .byte 0, 0
+HFENEXT:           ; address of next buffer, defualts to $0000
+    .byte 0, 0
+    .res 2        ; reserved for future use
 HFE_TITLE:
     .byte "<-"
 HFE_TTXT:          

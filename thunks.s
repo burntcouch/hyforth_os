@@ -27,7 +27,11 @@ TH_MEMCPY:
 TH_MEMCPY_AY:
                 jmp             MEMCPY_AY           ; $F81E
 TH_DUMPREG:
-                stz             <DFLAG                 ; $F821, ZP temp DFLAG
+                stz             <DFLAG              ; $F821, ZP temp DFLAG
                 jmp             DUMPREG
+TH_FORTH_MAIN:
+                jmp             forth_main          ; $F826
+TH_FORTH_WARM:
+                jmp             F_warm              ; $F829
 TH_next:
-;                                                   ; $F826
+;                                                   ; $F82C
