@@ -1,5 +1,8 @@
 HyFedit stuff
 ;
+;  JonasForth link
+;  https://github.com/c2d7fa/jonasforth
+;
 ;
 ;
 hfe_draw_bline:
