@@ -3,7 +3,8 @@ HyFedit stuff
 ;  JonasForth link
 ;  https://github.com/c2d7fa/jonasforth
 ;
-;
+;   ...and JonesForth
+;  https://raw.githubusercontent.com/nornagon/jonesforth/master/jonesforth.S
 ;
 hfe_draw_bline:
   lda HFE_BPTR
