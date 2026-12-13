@@ -10,7 +10,8 @@ HyFedit stuff
 def_word "()" , "dumpreg", 0
     stz DFLAG
 	jsr DUMPREG
-	inc DFLAG
+	lda #$FF
+	sta DFLAG
 	jmp next
 ;
 def_word "pbra", "pbranch", 0
