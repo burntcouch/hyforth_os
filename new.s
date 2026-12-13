@@ -7,6 +7,12 @@ HyFedit stuff
 ;  https://raw.githubusercontent.com/nornagon/jonesforth/master/jonesforth.S
 ;
 
+def_word "()" , "dumpreg", 0
+    stz DFLAG
+	jsr DUMPREG
+	inc DFLAG
+	jmp next
+;
 def_word "pbra", "pbranch", 0
 PBRA:
     ldy #0
