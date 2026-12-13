@@ -6,6 +6,58 @@ HyFedit stuff
 ;   ...and JonesForth
 ;  https://raw.githubusercontent.com/nornagon/jonesforth/master/jonesforth.S
 ;
+
+def_word "pbra", "pbranch", 0
+PBRA:
+    ldy #0
+    lda (INSTPTR),y
+    sta TEMP1
+    iny
+    lda (INSTPTR),y
+    sta TEMP1+1
+    ldy #0
+	lda (TEMP1), y
+	sta TEMP2       ; get offset currently pointed at
+;	iny             ; second byte may not be necc 
+;	lda (TEMP1),y   ; since unlikely to jump more than a page
+;	sta TEMP2+1     ; inside a compiled word
+	lda TEMP2
+    ldx #INSTPTR  ; IP += offset
+    jsr addwx
+    jmp next
+;
+
+def_word "?pbra", "0pbranch", 0
+0PBRA:
+    jsr spull_2     ; get 'decision' in TEMP3
+	lda TEMP3
+    eor #$FF
+	sta TEMP3
+	lda TEMP3+1    ; and invert it
+	eor #$FF
+	sta TEMP3+1
+	;
+    ldy #0
+    lda (INSTPTR),y
+    sta TEMP1
+    iny
+    lda (INSTPTR),y
+    sta TEMP1+1
+    ldy #0
+	lda (TEMP1), y
+	sta TEMP2       ; get offset currently pointed at
+    dec
+	dec            ; subtract 2
+    and TEMP3       ; and it with TEMP3
+	sta TEMP2
+	lda TEMP2
+	inc
+	inc
+    ldx #INSTPTR    ; IP += offset...or 0 if was true.
+    jsr addwx
+    jmp next
+;
+
 hfe_draw_bline:
   lda HFE_BPTR
   sta TEMP0
