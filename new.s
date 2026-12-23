@@ -6,7 +6,11 @@ HyFedit stuff
 ;   ...and JonesForth
 ;  https://raw.githubusercontent.com/nornagon/jonesforth/master/jonesforth.S
 ;
-
+;  CORDIC and related stuff
+;https://www.quinapalus.com/efunc.html
+;https://en.wikipedia.org/wiki/CORDIC#Related_algorithms
+;https://6502.org/forum/viewtopic.php?t=7787
+;
 def_word "()" , "dumpreg", 0
     stz DFLAG
 	jsr DUMPREG
