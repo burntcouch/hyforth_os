@@ -720,8 +720,7 @@ FA_ASZ_SZERRJMP:
 ;def_word "{_su-", "symrmv", 0
 .byte 5
 .byte "{_su-"
-.byte $89
-.byte 0
+.byte $89,0
     jmp FA_SURMV
 .byte 0,0
 ;
@@ -729,8 +728,7 @@ FA_ASZ_SZERRJMP:
 ;def_word "{_xsu", "symclr", 0
 .byte 5
 .byte "{_xsu"
-.byte $89
-.byte 0
+.byte $89, 0
     lda U_SYMBOLS+1
     sta U_LAST+1
     sta TEMP1+1
@@ -756,49 +754,38 @@ LT_FASM:
 .byte >fasm
 .byte <fasm
 fasm:
-.byte "cr q^Loading Fasm...^ .psz xR"
-.byte 0
-.byte "var {fabk} 1 c@ swap !"                   ; HFA bank # variable
-.byte 0
-.byte "var {org} drop"                      ; origin addr of program
-.byte 0
-.byte "var {curr} drop"                     ; current code append pointer
-.byte 0
-.byte "var {fat1} drop"                     ; temp variable 1 for fasm
-.byte 0
-.byte "var {fat2} drop"                     ; temp variable 2 for fasm
-.byte 0
-.byte ": +{curr} {curr} @ + {curr} ! ;"                  ; advance {curr} by n
-.byte 0
-.byte ": !{curr} {curr} @ c! 1 +{curr} ;"               ; save byte at {curr} and advance 1
-.byte 0
-.byte ": !w{curr} {curr} @ ! 2 +{curr} ;"               ; save word at {curr} and advance 2
-.byte 0
-.byte ": {_new lit [ $9000 , ] dup {org} ! {curr} ! ;"   ; clear {org} and {curr}
-.byte 0
-.byte ": {_run {org} @ xjsr ;"                           ; run a loaded program (it had better end with RTS)
-.byte 0
-.byte ": {_list {org} @ 1 dump ;"                        ; list loaded program
-.byte 0
-.byte ": {_dis {org} @ lit [ 10 , ] disasm ;"                        ; disasm on loaded program
-.byte 0
-.byte ": {_ip0a {_mnsz@ pad@ @ 3 + 3 insz ;"             ; pass 0a - lookup offset from mnemoic string ( -- off )
-.byte 0
-.byte ": {_ip0b {_mno@ bin& ;"                       ; pass 0b - lookup base op code from offset ( off -- bno )
-.byte 0
-.byte ": {_ip0c pad@ @ 6 + {_asz& {_bop& dup {fat1} ! ;"   ; pass 0c - lookup addr mode from mode string ( bno -- bno am )
-.byte 0
-.byte ": {_ip0d pad@ @ 3 + {_opa& ;"                      ; pass 0d - lookup final op code from mode and base op ( bno am -- op len fam )
-.byte 0
-.byte ": {_ip& xS {_ip0a {_ip0b {_ip0c dup 2 = if {_ip0d swap drop swap else dup 3 = if {_ip0d rot drop rot else drop endif endif ;"  
-            ; ***process parm list, collapse and rearrange to load  ( op len fam -- op p0 p1 fam )
-.byte 0
-.byte ": {_ld+ {fat1} @ 0 do !{curr} loop ;"             ; load to memory (assumes parms and op code in order on stack) ( op p0 p1 fam -- fam )
-.byte 0
-.byte ": {_sylk& {_ssy@ dup rot rot 5 bins& + dup 5 + c@ dup 0= if swap 6 + c@ else swap 6 + @ endif ;"
-.byte 0                                                 ; lookup address corr to symbol + length   ( s5addr -- len saddr )
-.byte " xR xS xpad "
-.byte 0
+.byte "cr q^(!LOAD! Fasm-b first...)^ .psz xR cr", 0
+.byte "q^Loading Fasm...^ .psz xR", 0
+;-------setup variables and structures
+.byte "var {fabk} 1 c@ swap !", 0                            ; HFA bank # variable
+.byte "var {org} drop", 0                                    ; origin addr of program
+.byte "var {curr} drop", 0                                   ; current code append pointer
+.byte "var {fat1} drop", 0                                   ; temp variable 1 for fasm
+.byte "var {fat2} drop", 0                                   ; temp variable 2 for fasm
+.byte "var {sr} drop var {srr} drop", 0                      ; vars for sym records store and pointer
+.byte ": +{curr} {curr} @ + {curr} ! ;", 0                   ; advance {curr} by n
+.byte ": !{curr} {curr} @ c! 1 +{curr} ;", 0                 ; save byte at {curr} and advance 1
+.byte ": !w{curr} {curr} @ ! 2 +{curr} ;", 0                 ; save word at {curr} and advance 2
+.byte ": {_mksr 3 << lit [ $FA , ] malloc ;", 0              ; malloc space for sym records (nrecs -- sraddr)    
+.byte ": {_spinit {_mksr {sr} ! {sr} @ @ {srr} ! ; ", 0      ; init symbol processor stuff
+.byte ": {_ipinit  lit [ $9000 , ] dup {org} ! {curr} ! ;", 0   ; init ip convesersion
+.byte ": {_new {_ipinit {_spinit ;", 0                       ; setup new assembly structures
+.byte ": {_run {org} @ xjsr ;", 0                            ; run a loaded program (it had better end with RTS)
+.byte ": {_list {org} @ 1 dump ;", 0                         ; list loaded program
+.byte ": {_dis {org} @ lit [ 10 , ] disasm ;", 0             ; disasm on loaded program
+;-------instruction processor
+.byte ": {_ip0a {_mnsz@ pad@ @ 3 + 3 insz ;", 0              ; pass 0a - lookup offset from mnemoic string ( -- off )
+.byte ": {_ip0b {_mno@ bin& ;", 0                            ; pass 0b - lookup base op code from offset ( off -- bno )
+.byte ": {_ip0c pad@ @ 6 + {_asz& {_bop& dup {fat1} ! ;", 0  ; pass 0c - lookup addr mode from mode string ( bno -- bno am )
+.byte ": {_ip0d pad@ @ 3 + {_opa& ;" , 0                     ; pass 0d - lookup final op code from mode and base op ( bno am -- op len fam )
+.byte ": {_ip& xS {_ip0a {_ip0b {_ip0c dup 2 = if {_ip0d swap drop swap else dup 3 = if {_ip0d rot drop rot else drop endif endif ;" , 0 
+                                                      ; ***process parm list, collapse and rearrange to load  ( op len fam -- op p0 p1 fam )
+.byte ": {_ld+ {fat1} @ 0 do !{curr} loop ;", 0              ; load to memory (assumes parms and op code in order on stack) ( op p0 p1 fam -- fam )
+;-------symbol processor
+.byte ": {_sylk& {_ssy@ dup rot rot 5 bins& + dup 5 + c@ dup 0= if swap 6 + c@ else swap 6 + @ endif ;", 0
+                                                            ; lookup address corr to symbol + length   ( s5addr -- len saddr )
+;-------cleanup                                                            
+.byte " xR xS xpad ", 0
 .byte 0,0
 ;
 ; ---------------------------------------------------------------------

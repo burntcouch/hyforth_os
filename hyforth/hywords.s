@@ -173,6 +173,10 @@ LIBSLOOP:
     jsr GETLIBENTRY    ; looks up lib entry #x, uses TEMP 1, sets up ALVEC, ALBANK = bank#
     bcc LIBSEND        ; C=0 (no entry)
     inx
+    txa
+    jsr WRITE_BYTE     ; print lib # and a space
+    lda #' '
+    jsr WRITE_CHAR
     ; ********* BANK SWITCH
     lda ALBANK
     sta ROM_BANK_REG   ; switched to bank
@@ -443,9 +447,11 @@ BLFINISH:
     sta LASTHEAP                ; bring back BACKHEAP to LASTHEAP
     lda BACKHEAP + 1
     sta LASTHEAP + 1
-    jsr BLTESTEND
-    bcs BLENDEND
-    jmp BLAGAIN                  ; next word
+    jsr   BLTESTEND
+    bcs   BLENDEND
+    lda #'.'
+    jsr   WRITE_CHAR
+    jmp   BLAGAIN                  ; next word
 
 BLENDEND:
         ; ********* BANK SWITCH
@@ -1265,6 +1271,109 @@ SZERR:
 ;----------------------------------------------------------------------------
 ;    hfa.s has HyForth assembler words now
 ;
+;   but experimental stuff is here...
+;
+;   [ from hfa.s ]
+;
+;    The symbol table (8 byte records) will be a table set up as follows:
+;  | pofflo | poffhi | type | addrlo | addrhi | worklo | workhi | reserved |
+;
+;  poff - offset from last .org
+;  type - 'o', 'e', ':', '<', '>', '/', '+'
+;  addr - address of symbol in table
+;  work - two bytes for parameters per type 
+;
+;--------------------
+;   TYPES:
+;  o - .org directives; work = new origin
+;  e - .end
+;  : - returns value = lookup value
+;          for 'defines', work = value
+;          for 'labels',  work = last .org + offset
+;  / - worklo = RELATIVE offset from label address  
+;  < - worklo =  lo byte of label value
+;  > - worklo =  hi byte of label value
+;  + - work = lookup value + 1
+;
+;------------------
+;   
+;  ( parm1 parm0 laddr type off {srr} -- srrprev ) :  add a symbol record to record store, increment {srr}, return addr before incr
+def_word "{_sr+", "symrecadd", 0
+      ; PROBABLY do bounds checking of the symbol store here, eventually.
+      ;  {_mksr should update a named memory loc with max record count.
+      ;
+    jsr spull_2        ; {srr}
+    ldy #0
+    lda (TEMP3),y      ; {srr} @ -> TEMP2
+    sta TEMP2
+    iny
+    lda (TEMP3),y
+    sta TEMP2+1
+    ;
+    jsr spull_0
+    ldy #0
+    lda TEMP1
+    sta (TEMP2),y
+    iny
+    lda TEMP1+1
+    sta (TEMP2),y  ; store offset
+    jsr spull_0
+    lda TEMP1
+    iny
+    sta (TEMP2),y  ; store type
+    jsr spull_0
+    iny
+    lda TEMP1
+    sta (TEMP2),y
+    iny
+    lda TEMP1+1
+    sta (TEMP2),y   ; store label addr
+    jsr spull_0
+    iny
+    lda TEMP1
+    sta (TEMP2),y   ; store parm0
+    jsr spull_0
+    iny
+    lda TEMP1
+    sta (TEMP2),y   ; store parm1
+    jsr spush_1    ; push address of record
+    lda #8           ; {srr} @ 8 + -> TEMP2
+    ldx #TEMP2
+    jsr addwx     ; set TEMP2 to next record addr
+    ldy #0
+    lda TEMP2
+    sta (TEMP3),y
+    iny
+    lda TEMP2+1
+    sta (TEMP3),y    ; TEMP2 -> {srr} @
+    jmp next
+    
+
+    
+    
+;
+;  ( nrecs -- mhand )   
+;def_word "{_mksr", "famksr", 0     ;     :  create sysbol store with malloc (nrecs * 8 bytes)
+;
+; : {_mksr 3 << lit [ $FA , ] malloc ;
+; {sr} ! {sr} @ @ {srr} ! 
+;
+;    jsr spull_0
+;    clc
+;    asl TEMP1
+;    rol TEMP1+1
+;    clc
+;    asl TEMP1
+;    rol TEMP1+1
+;    clc
+;    asl TEMP1
+;    rol TEMP1+1    ; multiply times 8
+;    lda #$FA
+;    sta TEMP2
+;    stz TEMP2+1
+;    jsr   MALLOC  ; returns handle in TEMP1  
+;    jmp this
+;
 ;----------------------------------------------------------------------------
 ;                     HyFedit - editor stuff
 def_word "fedisp", "fedisp", 0
@@ -1280,7 +1389,7 @@ def_word "fed\", "fedtog", 0          ; toggles editor display on/off
 def_word "fea\", "featog", 0         ; toggle between single and double column mode
     lda FEFLAG                       ; FEFLAG will also be general
     eor #$02                         ; toggle bit 1
- ; ...or for four colums
+ ; ...or for three/four colums
  ;  cmp #6
  ;  beq featog_skip
  ;  clc
@@ -1290,7 +1399,7 @@ def_word "fea\", "featog", 0         ; toggle between single and double column m
  fea_end:
     sta FEFLAG
     jsr HFE_SCRINIT                  ; reset rows/colums
-                       ; SCRINIT should eventuall recopy / trunc all existing row data also
+                       ; SCRINIT should eventually recopy / trunc all existing row data also
     jmp next                    
 
 def_word "febuf", "febuf", 0

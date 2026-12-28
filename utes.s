@@ -498,10 +498,10 @@ CPY_RTS:
 ;------------------------------ DUMPREG ---------------------
 ;
 DUMPTXT1:
-        .byte "SP/PC/nv-bdizc/A/X/Y -> "
-        .byte 0
+        .byte "SP/ PC /nv-bdizc/AA/XX/YY"
+        .byte $0D, $0A, 0
 DUMPMSG1:
-        .byte "<spc> to continue, x for Wozmon, z for ZP, t for TIB, s for stacks"
+        .byte "cr-w-z-t-s?"
         .byte $0D, $0A, 0
 
 DUMPREG:            ; dump registers safely and print
@@ -511,10 +511,6 @@ DUMPREG:            ; dump registers safely and print
     phy                         ; -6
     lda   DFLAG
     beq   DPFCHECK
-;    jsr   WRITE_BYTE
-;    lda   #'!'
-;    jsr   WRITE_CHAR
-;    WCRLF
     jmp   DREGNXT
 DPFCHECK:
     ldy   #0
@@ -605,7 +601,7 @@ DREGSK5:
     bne  DREGSK4
     jsr  DUMPTIB
 DREGSK4:
-    cmp   #'x'
+    cmp   #'w'
     bne   DREGELSE
     jsr   $FE00                 ; go to Wozmon if necc
 DREGELSE:

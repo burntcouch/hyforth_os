@@ -27,8 +27,8 @@ LT_BLOAD:
 .byte "BLOAD"
 .byte 0
 .byte "B"
-.byte >(bload0 + COPYSTART - RAMSTART)
-.byte <(bload0 + COPYSTART - RAMSTART)
+.byte >bload0
+.byte <bload0
 bload0:
 ;
 .byte 6           ; length of name
@@ -49,7 +49,7 @@ bload0:
 .byte 0, 0
 .byte 7           ; length of name
 .byte "BLtest2"
-     .byte $22
+     .byte $89
      .byte 0
      WCRLF
      lda #'T' 
@@ -65,5 +65,18 @@ bload0:
      WCRLF
      jmp next
 .byte 0, 0
+;                 TEST, see if compiled word can be snuck in here
+.byte 5  
+.byte "+1234"
+.word one
+.word two
+.word three
+.word four
+.word plus
+.word plus
+.word plus
+.word exit
+.byte 0, 0
+;
 .byte "END"                  ; required to end library!
 bload0_end:

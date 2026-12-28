@@ -11,6 +11,20 @@
 ; ------------------------------------------------------
 ;       MEMORY management:  VAR, CONS, ARRAY, etc.
 ;
+;   MALLOC TYPES
+;  00 - single word
+;  01 - single char
+;  02 - word array
+;  03 - byte/char array
+;  04 - zero term'd string
+;
+;  E0 - HFE screen header  (16 bytes)
+;  E1 - HFE screen data  (1024 bytes)
+;
+;  F0 - HFA symbol record  (8)
+;  FA - HFA sr table    (multiple of 8)
+;
+;--------------------------------
 ;---  stubs of malloc and mlen
 ;
 ; ( bytes type -- staddr )
@@ -768,12 +782,56 @@ div0err:                      ; pop jsr off stack, throw error
     sta ERRFLAG
     jmp errrtn
 ;
-;
 ; (u1 u2 ud -- rl rh m)      16x16/16 mult-divide, result + MOD
+;
+def_word "*/r", "mdiv32r", 0
+    ldy #Z_MATH4           ; so we can use Z_MATH3 below
+    jsr spull              ; divisor
+    jsr MDIV32R
+    ldy #Z_MATH4
+    jsr spush        ; remainder first
+    ldy #Z_MATH2
+    jsr spush         ; msb next
+    ldy #Z_MATH1
+    jsr spush        ; lsb on top   
+    jmp next
+;
+; (u1 u2 ud -- rl rh m)      16x16/16 mult-divide, rounded up result
 ;
 def_word "*/", "mdiv32", 0
     ldy #Z_MATH4           ; so we can use Z_MATH3 below
     jsr spull              ; divisor
+    ;
+    lda Z_MATH4            ; make a copy of
+    sta TEMP0              ; divisor for rounding
+    lda Z_MATH4+1          ; later
+    sta TEMP0+1
+    ;
+    jsr   MDIV32R
+    lsr TEMP0+1
+    ror TEMP0
+    lda Z_MATH1+4
+    cmp TEMP0+1
+    ;
+    bcc   MDIVSKEND      ; check if more than half, add one to LSB  
+    lda Z_MATH4                
+    cmp TEMP0
+    bcc   MDIVSKEND
+    inc Z_MATH1
+    bne   MDIVSKEND
+    inc Z_MATH1+1
+    bne   MDIVSKEND
+    inc Z_MATH2
+    bne   MDIVSKEND      
+    inc Z_MATH2+1
+MDIVSKEND:
+    ldy #Z_MATH2
+    jsr spush         ; msb next
+    ldy #Z_MATH1
+    jsr spush        ; lsb on top
+    jmp next
+
+MDIV32R:
     ldy #Z_MATH1
     jsr spull              ; mult 1
     ldy #Z_MATH2
@@ -817,13 +875,7 @@ d32rzero:
     stz Z_MATH4
     stz Z_MATH4+1
 d32done:
-    ldy #Z_MATH4
-    jsr spush        ; remainder first
-    ldy #Z_MATH2
-    jsr spush         ; msb next
-    ldy #Z_MATH1
-    jsr spush        ; lsb on top
-    jmp next
+    rts
     
 ;        32 / 16 divide; Z_MATH2-Z_MATH1 / Z_MATH3 #'s - Z_MATH4 is 'overflow'
 ;        -> Z_MATH2-Z_MATH1 + Z_MATH4 = result + remainder
@@ -855,10 +907,9 @@ UMDIV32CNT:
     rol Z_MATH1+1
     rol Z_MATH2
     rol Z_MATH2+1
-    rts    
+    rts 
 ;
-;
-;
+;   sin, cos, tan moved to ftrain.s LT_MATHB and LT_MATH libraries
 ;
 ;
 ;------------------------END of primitives.s

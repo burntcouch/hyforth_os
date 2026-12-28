@@ -855,8 +855,8 @@ def_word "-", "minus", 0
 ;---------------------------------------------------------------------
 ; ( 0 -- $0000) | ( n -- $FFFF)  normalize boolean - change TOS to $0000 if false, $FFFF if TRUE
 def_word "0#", "nez", 0
-    bra BOOL                     ; sorry, I just NEED an alias here.
-def_word "bool", "normbool", 0
+    bra BOOL                     ; sorry, I just NEED an alias here.  'not equal to zero'
+def_word "bool", "bool", 0
 BOOL:
     jsr spull_0
     lda TEMP1+1
@@ -995,6 +995,9 @@ def_word "spc", "spc", 0
     jmp keepz
 ;
 ;----------------------------------------------
+;   ---- BRANCH and ?BRANCH   -  no luck for now...
+;
+;----------------------------------------------
 ; (? -- ?)      -  LIT -
 ;                - ': lit rp @ @ dup 2 + rp @ ! @ ;'
 ;                     OR  - [IP] PUSH DS, IP += 2, next
@@ -1015,6 +1018,7 @@ def_word "lit", "literal", 0
     lda #2
     jsr addwx
     jmp next
+;
 ;
 ;
 ; (n1 n2 -- n1<>n2)  not equal
@@ -1122,6 +1126,16 @@ def_word "debug", "debug", 0
     sta DFLAG
     jmp next
 .endif
+;
+;       dumpreg - for embedding in compiled words
+;          for debugging purposes
+;
+def_word "()" , "dumpreg", 0
+    stz DFLAG
+	  jsr DUMPREG
+  	lda #$FF
+	  sta DFLAG
+	  jmp next
 ;
 ;------------------------------ WLIST -----------------------------------
 ;
