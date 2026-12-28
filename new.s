@@ -1,243 +1,194 @@
-HyFedit stuff
 ;
-;  JonasForth link
-;  https://github.com/c2d7fa/jonasforth
 ;
-;   ...and JonesForth
-;  https://raw.githubusercontent.com/nornagon/jonesforth/master/jonesforth.S
+; General experimental, new, or obviated stuff.
 ;
-;  CORDIC and related stuff
-;https://www.quinapalus.com/efunc.html
-;https://en.wikipedia.org/wiki/CORDIC#Related_algorithms
-;https://6502.org/forum/viewtopic.php?t=7787
+;  continued attempts at branch/?branch
 ;
-def_word "()" , "dumpreg", 0
-    stz DFLAG
-	jsr DUMPREG
-	lda #$FF
-	sta DFLAG
-	jmp next
+;  Alternate scientific function versions
+;     'peasant' multiplications
+;     trig tables
+;
+;  Base64 encode/decode
+;
+;
+;?branch bool not rp @ @ @ 2 - and rp @ @ + 2 + rp @ !
+;
+def_word "?pbra", "0pbranch", 0
+   jsr PBRAne0
+   jsr PBRAne1
+   jmp next
+   
+PBRAne0:
+jsr spull_2
+eor #$FF      ; bool not
+ldy #0
+lda (RTPTR),y
+sta TEMP1
+iny
+lda (RTPTR),y
+sta TEMP1+1   ; rp @
+ldy #0
+lda (TEMP1),y
+sta TEMP2
+iny
+lda (TEMP1),y
+sta TEMP2+1     ; @
+ldy #0
+lda (TEMP2),y
+sta TEMP1
+iny
+lda (TEMP2),y
+sta TEMP1+1    ; @  ( or dup @)
+rts
+
+PBRAne1:
+ldx #TEMP1
+jsr decwx     ;
+jsr decwx     ; 2 -
+and TEMP3     ; and
+ldx #TEMP2
+jsr addwx
+lda #2        ; 2 +
+jsr addwx
+lda TEMP2    
+ldy #0        ; rp @ !
+sta (RTPTR),y
+iny
+lda TEMP2+1
+sta (RTPTR),y     
+rts
+
+
+;branch rp @ @ dup @ + rp @ !
 ;
 def_word "pbra", "pbranch", 0
-PBRA:
-    ldy #0
-    lda (INSTPTR),y
-    sta TEMP1
-    iny
-    lda (INSTPTR),y
-    sta TEMP1+1
-    ldy #0
-	lda (TEMP1), y
-	sta TEMP2       ; get offset currently pointed at
+  jsr  PBRAne0    ; rp @ @ dup @
+  lda TEMP1
+  ldx #TEMP2   
+  jsr addwx       ; +
+  ldy #0
+  sta (RTPTR),y
+  iny
+  lda TEMP2+1
+  sta (RTPTR),y   ; rp @ !  
+  jmp next  
+
+;
+;def_word "pbra", "pbranch", 0
+;PBRA:
+;  ldy #0
+;  lda (INSTPTR),y
+;  sta TEMP1
+;  iny
+;  lda (INSTPTR),y
+;  sta TEMP1+1
+;  ldy #0
+;	lda (TEMP1), y
+;	sta TEMP2       ; get offset currently pointed at
 ;	iny             ; second byte may not be necc 
 ;	lda (TEMP1),y   ; since unlikely to jump more than a page
 ;	sta TEMP2+1     ; inside a compiled word
-	lda TEMP2
-    ldx #INSTPTR  ; IP += offset
-    jsr addwx
-    jmp next
+;	lda TEMP2
+;  ldx #INSTPTR  ; IP += offset
+;  jsr addwx
+;  jmp next
 ;
 
-def_word "?pbra", "0pbranch", 0
-0PBRA:
-    jsr spull_2     ; get 'decision' in TEMP3
-	lda TEMP3
-    eor #$FF
-	sta TEMP3
-	lda TEMP3+1    ; and invert it
-	eor #$FF
-	sta TEMP3+1
+;def_word "?pbra", "0pbranch", 0
+;0PBRA:
+;  jsr spull_2     ; get 'decision' in TEMP3
+;	lda TEMP3
+;  eor #$FF        ; invert it
+;	sta TEMP3
 	;
-    ldy #0
-    lda (INSTPTR),y
-    sta TEMP1
-    iny
-    lda (INSTPTR),y
-    sta TEMP1+1
-    ldy #0
-	lda (TEMP1), y
-	sta TEMP2       ; get offset currently pointed at
-    dec
-	dec            ; subtract 2
-    and TEMP3       ; and it with TEMP3
-	sta TEMP2
-	lda TEMP2
-	inc
-	inc
-    ldx #INSTPTR    ; IP += offset...or 0 if was true.
-    jsr addwx
-    jmp next
+;  ldy #0
+;  lda (INSTPTR),y   ; rp @ @
+;  sta TEMP1
+;  iny
+;  lda (INSTPTR),y
+;  sta TEMP1+1
+;  ldy #0          ; @
+;	lda (TEMP1), y  ; get offset currently pointed at
+;	sta TEMP2       
+;  dec
+;	dec            ; subtract 2
+;  and TEMP3       ; and it with TEMP3
+;	sta TEMP2
+;	lda TEMP2
+;	inc             ; add 2
+;	inc
+;  ldx #INSTPTR    ; IP += offset...or += 0 if was true.
+;  jsr addwx
+;  jmp next
 ;
 
-hfe_draw_bline:
-  lda HFE_BPTR
-  sta TEMP0
-  lda HFE_BPTR+1
-  sta TEMP0+1
-hfe_db_froma:
-  jsr hfe_draw_col
-  lda #'|'
-  jsr WRITE_CHAR  
-  WCRLF_np                      ; CRLF w/o push/pull of A 
-  rts
+;
+;   'peasant' multiplication...scales to length
+;
+def_word "p*", "pmult16", 0
+    ldy #Z_MATH1       ; 'x'
+    jsr spull
 
-hfe_draw_aline:                  ; draw two column line
-   lda HFE_BPTR
-   sta TEMP0
-   lda HFE_BPTR+1
-   sta TEMP0+1
-   jsr hfe_draw_col
-   ;
-   lda HFE_APTR
-   sta TEMP0
-   lda HFE_APTR+1
-   sta TEMP0+1
-   jmp hfe_db_froma 
-
-hfe_draw_col:                  ; draw a column
-  lda #'|'
-  jsr WRITE_CHAR
-  ;
-  lda #$32              ; set color to green
-  sta Z_ANSI1
-  lda #$33
-  sta Z_ANSI1+1
-  jsr ANSICOL  
-  ;
-  lda FEFLAG
-  and #$02
-  beq hfe_dc_sk0
-  lda #$0E
-hfe_dc_sk0:
-  clc
-  adc HFE_T1                     ; line #  
-  jsr WRITE_BYTE                 ; print it
-  ;
-  stz Z_ANSI1
-  stz Z_ANSI1+1        ; and back to normal
-  jsr ANSICOL  
-  ;  
-  lda #'>'
-  jsr WRITE_CHAR
-  ldy #0
-  
-hfe_dc_loop0:
-  lda (TEMP0),y                ; if \0 or tab,
-  beq hfe_dc_done                ; line is done
-  cmp #$09                       ; and we can skip 
-  beq hfe_dc_done                ; to next line.
-  cmp #$1F
-  bcc hfe_dc_spcsub              ; don't print non-printables
-  cmp #$7F                       ;..there SHOULDN'T be any
-  bcs hfe_dc_spcsub              ; but who knows....
-hfe_dc_backwego:
-  jsr WRITE_CHAR                 ; print char (or space)
-  iny
-  cpy HFECOL
-  bne hfe_dc_waydone
-  bra hfe_dc_loop0
-hfe_dc_spcsub:
-  lda #$20
-  bra backwego  
-             ; substitute spc for non-printables
-hfe_dc_done:
-  sty HFE_T1H                    ; swap around to calc extra spaces
-  lda HFECOLS
-  sec
-  sbc HFE_T1H
-  tay
-  lda #$20
-hfe_dc_loop1:
-  jsr WRITE_CHAR                ; pad out rest of line
-  dey
-  bne  hfe_dc_loop1
- hfe_dc_waydone:
-  rts
-
-;
-;
-
-CLR_SCREENBUF:
-;               clear screen buffer: 1024 bytes  (1 x 64 x 16 or 2 x 32 x 16 or 3 x 21 x 16 or 4 x 16 x 16)
-;
-    lda #4    ; for 4 x 256 bytes
-    sta TEMP5                  
-    lda #<SCRBUF
-    sta TEMP0
-    lda #>SCRBUF
-    sta TEMP0 + 1    
-clrscrbuf0:
-    lda #$20
-    ldy #0
-clrscrbuf1:
-    sta (TEMP0),y
-    iny
-	bne clrscrbuf1        
-    inc TEMP0+1
-    dec TEMP5
-    bne clrscrbuf0
-    rts
-;
-;
-;
-def_word "fedit", "fedit", 0
-    jsr spull_0
-    lda HFEBUF
-    sta HFE_BPTR
-    lda HFEBUF+1
-    sta HFE_BPTR+1
-    lda HFEROWS
-    sta TEMP5
-FEDIT_LP2:
-    ldy #$FF
-FEDIT_LP0:
-    iny
-    cpy HFECOLS
-    beq FEDIT_EOL
-    ;
-    lda (TEMP1),y
-    beq  FEDIT_CLDONE
-    cmp #9
-    beq  FEDIT_CLDONE
-    ;
-    sta (HFE_BPTR),y
-    bra FEDIT_LP0
-FEDIT_CLDONE:
-    phy
-    lda #$20
-    sta (HFE_BPTR),y           ; print spc instead of \0
-FEDIT_LP1:
-    iny
-    cpy HFECOLS                ; instead of hardcoded to #$40
-    beq FEDIT_EOL               ; 12/6/26
-    sta (HFE_BPTR),y
-    bra FEDIT_LP1
-FEDIT_EOL:
-    lda #0
-    dey
-    sta (HFE_BPTR),y    
-    lda HFE_BPTR
+    ldy #Z_MATH2       ; 'y'
+    jsr spull
+    stz TEMP0          ; extended bits for 'y'
+    stz TEMP0+1
+    stz Z_MATH3
+    stz Z_MATH3+1
+    stz Z_MATH4
+    stz Z_MATH4+1
+    lda Z_MATH1
+    ora Z_MATH1+1
+    beq   PMULTDONE    ; x = 0?
+    lda Z_MATH2
+    ora Z_MATH2+1
+    beq   PMULTDONE    ; y = 0?
+    lda Z_MATH2
+    cmp #1
+    bne   PMULTLP0     ; y = 1?
+    lda Z_MATH2+1
+    beq   PMULTONE2    
+PMULTLP0:
+    lda Z_MATH1   
+    and #1
+    beq  PMULTSK0     ; is x odd?  if not, skip adding to sum
+    lda Z_MATH2
     clc
-    adc HFECOLS
-    bcc FEDIT_SK0
-    inc HFE_BPTR+1
-FEDIT_SK0:
-    sta HFE_BPTR
-    pla              ; from backed up Y
-    inc
-    clc
-    adc TEMP1
-    bcc FEDIT_SK1
-    inc TEMP1+1
-FEDIT_SK1:
-    sta TEMP1
-    dec TEMP5
-    bne FEDIT_LP2
-;
-    jmp next
-;
-
-
+    adc Z_MATH3         ;  z = z + y
+    sta Z_MATH3
+    lda Z_MATH2+1
+    adc Z_MATH3+1
+    sta Z_MATH3+1
+    lda TEMP0
+    adc Z_MATH4
+    sta Z_MATH4
+    lda TEMP0+1
+    adc Z_MATH4+1
+    sta Z_MATH4+1
+    ;
+    lda Z_MATH1
+    cmp #1
+    beq  PMULTDONE    ; is x = 1?  then we're done
+PMULTSK0:
+    lsr Z_MATH1+1     ; x = x >> 1
+    ror Z_MATH1
+    asl Z_MATH2       ; y = y << 1
+    rol Z_MATH2+1
+    rol TEMP0
+    rol TEMP0+1
+    bra   PMULTLP0
+PMULTONE2:           ; y = 1, so answer is x
+    lda ZMATH1
+    sta ZMATH3
+    lda ZMATH1+1
+    sta ZMATH3+1
+    bra   PMULTDONE
+PMULTDONE:
+   ldy #Z_MATH4
+   jsr spush
+   ldy #Z_MATH3
+   jsr spush
+   jmp next
 
 ;
 ;  new.s

@@ -1073,21 +1073,23 @@ STARTAUTO:
 ;
 ;    see ftrain.s and bload.s for examples of library format details
 ;
-LASTLIB = 10
+LASTLIB = 12     ; not used right now but....keep it updated just sayin'
 lib_jumptable:
-    LIBENTRY (LT_FCORE + COPYSTART - RAMSTART), 0
-    LIBENTRY (LT_FEXTRA + COPYSTART - RAMSTART), 0 
-    LIBENTRY (LT_ANSI + COPYSTART - RAMSTART), 0 
-    LIBENTRY (LT_RAMTEST + COPYSTART - RAMSTART), 0
-    LIBENTRY (LT_BLOAD + COPYSTART - RAMSTART), 0
-    LIBENTRY (LT_EDITTEST + COPYSTART - RAMSTART), 0
-    LIBENTRY (LT_SYSVARS + COPYSTART - RAMSTART), 0
-    LIBENTRY LT_FASM, 1
+    LIBENTRY LT_FCORE, 0
+    LIBENTRY LT_SYSVARS, 0
+    LIBENTRY LT_FEXTRA, 0
+    LIBENTRY LT_MATHB, 0
+    LIBENTRY LT_MATH, 0
+    LIBENTRY LT_ANSI, 0 
+    LIBENTRY LT_RAMTEST, 0
+    LIBENTRY LT_BLOAD, 0
+    LIBENTRY LT_EDITTEST, 0
     LIBENTRY LT_FASMB, 1
+    LIBENTRY LT_FASM, 1
     LIBENTRY LT_B1TEST, 1
     .byte 0,0
 lib_jumps_end:
-    .res (62 - (lib_jumps_end - lib_jumptable))           ; keep 64 bytes reserved for libraries; keeping bank and extra byte now
+    .res (126 - (lib_jumps_end - lib_jumptable))           ; keep 128 bytes reserved for libraries; keeping bank and extra byte now
 ;
 ;--------------------------------------------------------------------
 ;
@@ -1358,6 +1360,7 @@ ends:                            ; end marker of hardcoded primitives
 ;-----------------------------------------------------------------------
 ;                            SOUND DEMOS
 ;
+.segment "FORTH_PAGE0_LIB"                   ; new segment to segregate libs and utilities
 .include "sound.s"
 ;-----------------------------------------------------------------------
 ;                            COMPILED LIBRARIES
